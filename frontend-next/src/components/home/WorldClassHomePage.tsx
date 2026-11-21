@@ -47,30 +47,30 @@ export function WorldClassHomePage() {
     <div className="edge-to-edge w-full bg-[#FBFDF9] dark:bg-stone-950 text-stone-900 dark:text-stone-100 min-h-screen" data-fullwidth="true">
       <div className="w-full max-w-[1800px] mx-auto px-4 sm:px-6 md:px-8 lg:px-12 xl:px-16 2xl:px-20 py-4 sm:py-8 space-y-10 sm:space-y-16">
         {/* ─────────────────────────────────────────────────────────────
-            2. HERO SECTION (EXPANSIVE FULL SCREEN VIEWPORT)
-            Left: Typography, Headline, 3 CTA Buttons (Explore, AI Advisor,
-                  and Central Speak / बोलें Control Hub with 6 Floating Pills)
+            2. HERO SECTION (EXPANSIVE VIEWPORT, OPTIMIZED FOR MOBILE)
+            Left: Typography, Headline, 3 CTA Buttons (Talk to KisaanBuddy [Primary],
+                  Speak / बोलकर पूछें [Secondary], Explore services [Tertiary])
             Right: Interactive SaaS Feature Ecosystem Showcase
         ───────────────────────────────────────────────────────────── */}
-        <section className="min-h-[calc(100vh-6rem)] flex flex-col justify-between py-2 sm:py-4 gap-6">
+        <section className="min-h-auto lg:min-h-[calc(100vh-5rem)] flex flex-col justify-center py-2 sm:py-6 gap-5 sm:gap-6">
           {/* Top Live Badges Row - Spans Full Width */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-600/20 text-emerald-900 dark:text-emerald-300 text-xs font-bold tracking-wide uppercase shadow-2xs">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-600/20 text-emerald-900 dark:text-emerald-300 text-xs font-bold tracking-wide uppercase shadow-sm">
               <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
               <span>{heroDict.badge}</span>
             </div>
           </div>
 
           {/* Hero Grid: Typography on Left, Visual Telemetry on Right */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-16 items-center flex-1 my-auto py-4">
-            {/* Left Content Column (7 cols) with Cinematic Apple-grade entrance */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-16 items-center flex-1 my-auto py-2 sm:py-4">
+            {/* Left Content Column (7 cols) with Cinematic entrance */}
             <motion.div
               initial="initial"
               animate="animate"
               variants={fadeIn}
-              className="lg:col-span-7 space-y-6 lg:space-y-8 pt-1"
+              className="lg:col-span-7 space-y-5 lg:space-y-7 pt-1"
             >
-              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[52px] xl:text-6xl 2xl:text-[68px] font-extrabold tracking-tight text-stone-900 dark:text-white leading-[1.12]">
+              <h1 className="text-2xl xs:text-3xl sm:text-4xl md:text-5xl lg:text-[52px] xl:text-6xl 2xl:text-[68px] font-extrabold tracking-tight text-stone-900 dark:text-white leading-[1.15] sm:leading-[1.12]">
                 <CinematicWordReveal
                   key={`t1-${lang}-${heroDict.title1}`}
                   text={heroDict.title1}
@@ -79,32 +79,23 @@ export function WorldClassHomePage() {
                 <CinematicWordReveal
                   key={`t2-${lang}-${heroDict.title2}`}
                   text={heroDict.title2}
-                  className="block mt-1"
+                  className="block mt-0.5 sm:mt-1 text-emerald-800 dark:text-emerald-400"
                 />
               </h1>
 
               <motion.p
                 variants={fadeUp}
-                className="text-base sm:text-lg md:text-xl text-stone-600 dark:text-stone-300 font-normal leading-relaxed max-w-2xl xl:max-w-3xl"
+                className="text-sm xs:text-base sm:text-lg md:text-xl text-stone-600 dark:text-stone-300 font-normal leading-relaxed max-w-2xl xl:max-w-3xl"
               >
                 {heroDict.subtitle}
               </motion.p>
 
-              {/* Call to Actions - Including Central Speak Control Hub Anchor */}
+              {/* Call to Actions - Restructured Hierarchy (Primary: Talk, Secondary: Speak, Tertiary: Explore) */}
               <motion.div
                 variants={fadeUp}
-                className="flex flex-wrap items-center gap-3.5 pt-1"
+                className="flex flex-wrap items-center gap-3 pt-1"
               >
-                <motion.a
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={pressFeedback}
-                  href="#capabilities"
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-sm sm:text-base shadow-sm hover:shadow-md transition-all cursor-pointer will-change-transform"
-                >
-                  <span>{heroDict.ctaExplore}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </motion.a>
-
+                {/* 1. PRIMARY CTA: Talk to KisaanBuddy */}
                 <motion.div
                   whileHover={{ scale: 1.02 }}
                   whileTap={pressFeedback}
@@ -112,36 +103,48 @@ export function WorldClassHomePage() {
                 >
                   <Link
                     href="/chatbot"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white dark:bg-stone-900 hover:bg-emerald-50/60 dark:hover:bg-stone-800 border border-stone-300 dark:border-stone-700 text-stone-800 dark:text-stone-100 font-bold text-sm sm:text-base shadow-2xs hover:border-emerald-600/40 transition-all cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm sm:text-base shadow-md hover:shadow-lg transition-all cursor-pointer"
                   >
-                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <Sparkles className="w-4 h-4 text-emerald-200" />
                     <span>{heroDict.ctaAdvisor}</span>
+                    <ArrowRight className="w-4 h-4 text-emerald-200" />
                   </Link>
                 </motion.div>
 
-                {/* THE CENTRAL SPEAK / बोलें CONTROL HUB WITH 6 FLOATING SERVICES */}
+                {/* 2. SECONDARY CTA: Speak / बोलकर पूछें Control Hub */}
                 <SpeakHeroControlHub />
+
+                {/* 3. TERTIARY CTA: Explore farming services */}
+                <motion.a
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={pressFeedback}
+                  href="#capabilities"
+                  className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-3 rounded-xl bg-stone-100/90 hover:bg-stone-200/90 dark:bg-stone-800/90 dark:hover:bg-stone-700/90 border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 font-semibold text-xs sm:text-sm transition-all cursor-pointer will-change-transform"
+                >
+                  <span>{heroDict.ctaExplore}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-stone-400" />
+                </motion.a>
               </motion.div>
 
               {/* Trust & Source Assurance Markers */}
               <motion.div
                 variants={fadeUp}
-                className="pt-4 border-t border-stone-200/80 dark:border-stone-800/80 flex flex-wrap items-center gap-y-2 gap-x-6 text-xs sm:text-sm text-stone-500 dark:text-stone-400 font-medium"
+                className="pt-4 border-t border-stone-200/80 dark:border-stone-800/80 flex flex-wrap items-center gap-y-2.5 gap-x-4 sm:gap-x-6 text-xs sm:text-sm text-stone-600 dark:text-stone-400 font-medium"
               >
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span className="flex items-center gap-1.5 shrink-0 py-0.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>{heroDict.trustAgmarknet}</span>
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span className="flex items-center gap-1.5 shrink-0 py-0.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>{heroDict.trustImd}</span>
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span className="flex items-center gap-1.5 shrink-0 py-0.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>{heroDict.trustIcar}</span>
                 </span>
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <span className="flex items-center gap-1.5 shrink-0 py-0.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>{heroDict.trustFree}</span>
                 </span>
               </motion.div>

@@ -71,10 +71,10 @@ export function MobileBottomNav() {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 border-t border-emerald-900/10 dark:border-stone-800 bg-white/95 dark:bg-stone-900/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(23,75,53,0.08)] backdrop-blur-md md:hidden select-none"
+      className="fixed bottom-0 left-0 right-0 z-40 border-t border-emerald-900/10 dark:border-stone-800 bg-white/98 dark:bg-stone-900/98 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(23,75,53,0.08)] backdrop-blur-md md:hidden select-none"
       aria-label="Primary mobile navigation"
     >
-      <div className="grid grid-cols-5 w-full max-w-lg mx-auto px-1 py-1">
+      <div className="grid grid-cols-5 w-full max-w-md mx-auto px-1 py-1">
         {NAV_ITEMS.map(({ href, icon: Icon, label, isActive }) => {
           return (
             <Link
@@ -96,7 +96,7 @@ export function MobileBottomNav() {
                 }`}
               >
                 <Icon
-                  className={`h-4.5 w-4.5 sm:h-5 sm:w-5 transition-transform ${
+                  className={`h-5 w-5 transition-transform ${
                     isActive ? "scale-105 stroke-[2.4]" : "stroke-[1.8]"
                   }`}
                   aria-hidden="true"
@@ -113,7 +113,7 @@ export function MobileBottomNav() {
               </span>
               {isActive && (
                 <span
-                  className="absolute bottom-0 left-1/2 h-0.5 w-6 -translate-x-1/2 rounded-full bg-emerald-700 dark:bg-emerald-400"
+                  className="absolute bottom-0 left-1/2 h-0.5 w-5 -translate-x-1/2 rounded-full bg-emerald-700 dark:bg-emerald-400"
                   aria-hidden="true"
                 />
               )}

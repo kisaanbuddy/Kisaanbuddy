@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test:mobile": "node scripts/verify-mobile-ui.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slider": "^1.2.0",
@@ -34,6 +35,7 @@
     "autoprefixer": "^10.5.0",
     "eslint": "^8",
     "eslint-config-next": "14.2.3",
+    "playwright": "^1.65.1",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
     "typescript": "^5"
