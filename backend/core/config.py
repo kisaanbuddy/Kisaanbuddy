@@ -12,9 +12,11 @@ _ROOT_ENV_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os
 
 
 class Settings(BaseSettings):
-    # --- App ---
+    # --- App & Environment ---
     PROJECT_NAME: str = "KrishiAI API"
     DEBUG: bool = False
+    ENVIRONMENT: str = "production"
+    ENABLE_DEV_FOUNDER_SEEDING: bool = False
 
     # --- Authentication & Session Security ---
     # Production must provide this explicitly; development may generate one at boot.
@@ -66,9 +68,9 @@ class Settings(BaseSettings):
         "https://krishiai.vercel.app",
         "https://kisaanbuddy.vercel.app",
     ]
-    # Regex pattern for allowed origins — covers Vercel preview & production deploys
-    # like https://krishiai-git-feature-branch-username.vercel.app
-    ALLOWED_ORIGIN_REGEX: Optional[str] = r"^https:\/\/.*\.vercel\.app$"
+    # Regex pattern for allowed origins — disabled by default in favor of explicit ALLOWED_ORIGINS.
+    # Set only when an explicit, verified project-owned deployment pattern is required.
+    ALLOWED_ORIGIN_REGEX: Optional[str] = None
 
     # --- HTTP / perf ---
     API_TIMEOUT: float = 5.0  # per-provider request timeout
@@ -138,10 +140,28 @@ settings = Settings()
 
 
 def is_configured_admin(email: Optional[str]) -> bool:
-    if not email:
+    if not email or not isinstance(email, str):
         return False
     configured = {value.strip().casefold() for value in settings.ADMIN_EMAILS.split(",") if value.strip()}
-    return email.casefold() in configured
+    return email.strip().casefold() in configured
+
+
+def is_dev_founder_seeding_enabled() -> bool:
+    """Founder seeding with default development credentials is strictly permitted
+    ONLY when running in an explicit local development environment:
+      1. ENABLE_DEV_FOUNDER_SEEDING is explicitly set to True
+      2. DEBUG is True
+      3. ENVIRONMENT is in ('development', 'dev', 'local', 'test')
+
+    In production, staging, or whenever any flag is missing or disabled,
+    this function strictly returns False.
+    """
+    if not getattr(settings, "ENABLE_DEV_FOUNDER_SEEDING", False):
+        return False
+    if not getattr(settings, "DEBUG", False):
+        return False
+    env_clean = (getattr(settings, "ENVIRONMENT", "") or "").strip().lower()
+    return env_clean in {"development", "dev", "local", "test"}
 
 
 def is_whatsapp_configured() -> bool:
@@ -154,7 +174,10 @@ def is_whatsapp_configured() -> bool:
 
 
 def validate_production_settings() -> None:
-    """Require a stable signing secret outside explicitly local development."""
+    """Require a stable signing secret and secure administrator settings outside local development."""
+    if not settings.DEBUG and getattr(settings, "ENABLE_DEV_FOUNDER_SEEDING", False):
+        raise RuntimeError("ENABLE_DEV_FOUNDER_SEEDING must never be enabled when DEBUG is false.")
+
     insecure_values = {
         "",
         "change_me_to_a_random_secret",

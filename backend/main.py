@@ -90,8 +90,12 @@ async def lifespan(app: FastAPI):
             Base.metadata.create_all(bind=engine)
             log.info("Database tables created/verified.")
             try:
-                from db.seed_founders import seed_founders
-                seed_founders()
+                from core.config import is_dev_founder_seeding_enabled
+                if is_dev_founder_seeding_enabled():
+                    from db.seed_founders import seed_founders
+                    seed_founders()
+                else:
+                    log.info("Founder seeding skipped: disabled in current environment (production/default secure mode).")
             except Exception as se:
                 log.warning("Founder seeding warning: %s", se)
 

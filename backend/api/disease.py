@@ -278,7 +278,8 @@ async def predict_crop_disease(
         vision_res = classifier.predict(contents, crop_hint=crop_hint)
 
         # If local model is unavailable or uncertain and Gemini is configured, use Gemini Vision
-        if (vision_res.get("status") in ["model_unavailable", "uncertain"] or vision_res.get("prediction", {}).get("model_confidence", 0) < 0.60) and is_gemini_configured():
+        pred_conf = (vision_res.get("prediction") or {}).get("model_confidence", 0)
+        if (vision_res.get("status") in ["model_unavailable", "uncertain"] or pred_conf < 0.60) and is_gemini_configured():
             try:
                 gemini_data = await run_gemini_crop_doctor(contents, crop_hint=crop_hint, symptom_notes=symptom_notes)
                 try:

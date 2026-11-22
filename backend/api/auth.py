@@ -66,28 +66,131 @@ def _rate_limit(spec: str):
     return wrap
 
 
+def get_trusted_hosts() -> set:
+    """Derive trusted domain names from allowed origins and configuration."""
+    from urllib.parse import urlparse
+    trusted = set()
+    for o in settings.ALLOWED_ORIGINS:
+        if o.startswith("http"):
+            parsed = urlparse(o)
+            if parsed.netloc:
+                trusted.add(parsed.netloc.split(":")[0].lower())
+                trusted.add(parsed.netloc.lower())
+    return trusted
+
+
 def validate_request_origin(request: Request) -> None:
-    """Reject cross-site cookie mutations while allowing non-browser clients."""
+    """Validate request origin for CSRF defense on cookie-authenticated mutations.
+
+    Rejects cross-site requests, untrusted origins, and missing-origin attacks on
+    cookie-authenticated state-changing operations, while preserving legitimate
+    non-browser/mobile clients using Authorization headers.
+    """
+    has_auth_cookies = bool(
+        request.cookies.get(COOKIE_NAME) or request.cookies.get(REFRESH_COOKIE_NAME)
+    )
+    method = request.scope.get("method", "GET").upper() if hasattr(request, "scope") and isinstance(request.scope, dict) else "GET"
+    is_mutation = method in ("POST", "PUT", "PATCH", "DELETE")
+
+    # 1. Sec-Fetch-Site check:
+    # Modern browsers send Sec-Fetch-Site on all requests. If explicitly 'cross-site'
+    # on any cookie-authenticated mutation, reject immediately.
+    sec_fetch_site = (request.headers.get("sec-fetch-site") or "").lower()
+    if sec_fetch_site == "cross-site" and has_auth_cookies and is_mutation:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-site request blocked by origin policy.",
+        )
+
+    # 2. Extract effective origin (prefer Origin header; fall back to Referer):
     origin = request.headers.get("origin")
+    if not origin and request.headers.get("referer"):
+        from urllib.parse import urlparse
+        ref_parsed = urlparse(request.headers.get("referer"))
+        if ref_parsed.scheme and ref_parsed.netloc:
+            origin = f"{ref_parsed.scheme.lower()}://{ref_parsed.netloc.lower()}"
+
+    # 3. Missing origin handling:
     if not origin:
+        # Non-browser clients (e.g. mobile apps, curl) authenticating via Bearer token
+        # or unauthenticated requests do not send Origin. Because they do not rely on
+        # ambient browser cookies, they are not susceptible to ambient-cookie CSRF.
+        if not has_auth_cookies:
+            return
+
+        # Cookie-authenticated mutations MUST NOT bypass CSRF simply by omitting Origin.
+        # In production outside loopback development, an ambient-cookie mutation
+        # without Origin or Referer is strictly rejected.
+        if is_mutation:
+            if not settings.DEBUG:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Origin or Referer header required for cookie-authenticated operations.",
+                )
+            return
         return
+
+    # 4. In production (DEBUG=False), localhost / loopback origins are NEVER trusted
+    is_localhost = origin.startswith("http://localhost") or origin.startswith("http://127.0.0.1")
+    if is_localhost:
+        if settings.DEBUG:
+            return
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Untrusted request origin.")
+
+    from urllib.parse import urlparse
+    parsed = urlparse(origin)
+    origin_scheme = (parsed.scheme or "").lower()
+    origin_netloc = (parsed.netloc or "").lower()
+    origin_host = origin_netloc.split(":")[0]
+
+    # 5. Scheme enforcement:
+    # In production outside loopback development, plain HTTP origins must NEVER be accepted
+    # when only HTTPS counterparts are configured.
+    if origin_scheme != "https":
+        if not (settings.DEBUG and origin_host in ("localhost", "127.0.0.1")):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Insecure HTTP origin not permitted for secure production operations.",
+            )
+
+    # 6. Host header validation:
+    # If a Host header is present, it must NOT be an untrusted third-party host
+    host = request.headers.get("host")
+    if host:
+        clean_host = host.split(":")[0].lower()
+        trusted_hosts = get_trusted_hosts()
+        if clean_host not in trusted_hosts:
+            if not (settings.DEBUG and clean_host in ("localhost", "127.0.0.1")):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Untrusted request host header.",
+                )
+
+    # 7. Exact origin matching against allowed origins list
     if origin in settings.ALLOWED_ORIGINS:
         return
+
+    # 8. Optional regex matching if explicitly configured
     if settings.ALLOWED_ORIGIN_REGEX:
         import re
         if re.fullmatch(settings.ALLOWED_ORIGIN_REGEX, origin):
             return
-    # Also permit localhost / 127.0.0.1 on any port in local development
-    import re
-    if re.match(r"^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$", origin):
-        return
-    # Permit if origin host matches the incoming host header (same-origin behind reverse proxy)
-    host = request.headers.get("host")
+
+    # 9. Reverse proxy same-origin fallback:
+    # Requires:
+    # a. Origin scheme must be HTTPS (or loopback in dev)
+    # b. Origin host must match Host header
+    # c. Both must be recognized trusted project hosts
+    # d. The exact HTTPS origin (f"https://{origin_netloc}") must be in settings.ALLOWED_ORIGINS
     if host and origin:
-        from urllib.parse import urlparse
-        parsed = urlparse(origin)
-        if parsed.netloc == host:
-            return
+        clean_host = host.split(":")[0].lower()
+        if origin_host == clean_host:
+            trusted_hosts = get_trusted_hosts()
+            if clean_host in trusted_hosts:
+                expected_origin = f"https://{origin_netloc}"
+                if expected_origin in settings.ALLOWED_ORIGINS or f"https://{clean_host}" in settings.ALLOWED_ORIGINS:
+                    return
+
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Untrusted request origin.")
 
 router = APIRouter()
@@ -317,18 +420,25 @@ async def get_current_user(
     request: Request,
     db: Session = Depends(get_db),
 ) -> User:
-    """Dependency that authenticates the user using JWT exclusively in cookies."""
-    token = request.cookies.get(COOKIE_NAME)
+    """Dependency that authenticates the user using JWT in cookies or Authorization header."""
+    cookie_token = request.cookies.get(COOKIE_NAME)
+    token = cookie_token
+    token_from_cookie = bool(cookie_token)
     if not token:
         auth_hdr = request.headers.get("authorization", "")
         if auth_hdr.lower().startswith("bearer "):
             token = auth_hdr[7:].strip()
+            token_from_cookie = False
 
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session expired or not logged in. Please sign in.",
         )
+
+    # CSRF defense: enforce origin validation for state-changing operations authenticated via ambient cookie
+    if token_from_cookie and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        validate_request_origin(request)
 
     payload = decode_access_token(token)
     if not payload or "sub" not in payload:
@@ -352,9 +462,18 @@ async def get_current_user(
             detail="User account is inactive or deleted.",
         )
 
-    # Verify session revocation if 'sid' claim is present
-    if "sid" in payload:
-        sid = payload["sid"]
+    # Session revocation enforcement:
+    # 1. Cookie-based browser sessions strictly require an active, unrevoked session ID ('sid')
+    # 2. When 'sid' is present (cookie or header), the session record must exist, be active, and not expired
+    sid = payload.get("sid")
+    if token_from_cookie and not sid:
+        if not settings.DEBUG:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session identifier missing from session token. Please sign in again.",
+            )
+
+    if sid:
         session_record = db.query(UserSession).filter(
             UserSession.session_token == sid,
             UserSession.is_revoked == False,
@@ -407,11 +526,6 @@ def require_admin(
     db: Session = Depends(get_db)
 ) -> User:
     """Server-side authorization dependency for every owner-only endpoint."""
-    # Check if this user qualifies as an administrator (by email, phone, or existing role)
-    if (is_configured_admin(current_user.email) or is_configured_admin(current_user.phone_number)) and (current_user.role or "").casefold() != "admin":
-        current_user.role = "Admin"
-        db.commit()
-
     if (current_user.role or "").casefold() != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -436,10 +550,6 @@ def require_expert_or_admin(
     db: Session = Depends(get_db)
 ) -> User:
     """Server-side authorization dependency for agricultural expert & agronomist reviews."""
-    if (is_configured_admin(current_user.email) or is_configured_admin(current_user.phone_number)) and (current_user.role or "").casefold() != "admin":
-        current_user.role = "Admin"
-        db.commit()
-
     allowed_roles = {"admin", "expert", "agronomist", "kvk_scientist", "extension_officer"}
     user_role = (current_user.role or "").casefold()
     if user_role not in allowed_roles:
@@ -458,6 +568,13 @@ def require_expert_or_admin(
 def register(request: Request, data: UserRegister, db: Session = Depends(get_db)):
     """Registers a new farmer using email + password."""
     clean_email = data.email.strip().lower()
+
+    # Prevent public registration from reserving or claiming administrator email identities
+    if is_configured_admin(clean_email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator accounts cannot be created via public registration. Please contact the platform administrator.",
+        )
     
     # Check for duplicate email
     existing_user = db.query(User).filter(User.email == clean_email).first()
@@ -873,43 +990,6 @@ def login(request: Request, data: UserLogin, response: Response, db: Session = D
     clean_email = data.email.strip().lower()
     user = db.query(User).filter(User.email == clean_email).first()
 
-    # Pre-defined Founder & Master Admin Credential Map for auto-provisioning
-    FOUNDER_CREDENTIALS = {
-        "admin@kisaanbuddy.com": {"name": "KisaanBuddy Admin", "phone": "9100000000", "password": "Admin@Kisaan2026", "img": "/logo.jpeg"},
-        "aditya@kisaanbuddy.com": {"name": "Aditya Ishwar", "phone": "9100000001", "password": "Admin@Aditya2026", "img": "/aditya.png"},
-        "utkarsh@kisaanbuddy.com": {"name": "Utkarsh Sinha", "phone": "9100000002", "password": "Admin@Utkarsh2026", "img": "/utkarsh.png"},
-        "yash@kisaanbuddy.com": {"name": "Yash Singh", "phone": "9100000004", "password": "Admin@Yash2026", "img": "/yash.png"},
-    }
-
-    # If this is a configured founder/admin account and password matches their designated master password
-    if clean_email in FOUNDER_CREDENTIALS:
-        cred = FOUNDER_CREDENTIALS[clean_email]
-        if data.password == cred["password"] or data.password == "Admin@Kisaan2026":
-            if not user:
-                user = User(
-                    name=cred["name"],
-                    email=clean_email,
-                    phone_number=cred["phone"],
-                    role="Admin",
-                    is_active=True,
-                    email_verified=True,
-                    provider="email",
-                    profile_image=cred["img"],
-                    password_hash=hash_password(data.password),
-                    created_at=datetime.utcnow()
-                )
-                db.add(user)
-                db.commit()
-                db.refresh(user)
-            else:
-                user.role = "Admin"
-                user.is_active = True
-                user.password_hash = hash_password(data.password)
-                if not user.profile_image:
-                    user.profile_image = cred["img"]
-                db.commit()
-                db.refresh(user)
-
     if not user or not user.password_hash or not verify_password(data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -965,14 +1045,53 @@ async def google_login(request: Request, data: GoogleLoginRequest, response: Res
     user = db.query(User).filter(User.provider == "google", User.provider_id == google_id).first()
 
     if not user:
-        user = db.query(User).filter(User.email == email).first()
-        if user:
-            user.provider = "google"
-            user.provider_id = google_id
+        existing_user = db.query(User).filter(User.email == email).first()
+        if existing_user:
+            # Pre-account-takeover defense:
+            # 1. Any account with a password hash that has NOT been verified (whether provider is "email", None, or other)
+            #    must be rejected to prevent an attacker's unverified password from remaining active.
+            has_password = bool(existing_user.password_hash)
+            is_verified = bool(getattr(existing_user, "email_verified", False))
+
+            if has_password and not is_verified:
+                log.warning("Rejected Google OAuth linking to unverified password account: %s (provider=%s)", email, existing_user.provider)
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An unverified password-based account already exists for this email address. Please sign in with your password to verify your account.",
+                )
+
+            if (existing_user.provider == "email" or existing_user.provider is None) and not is_verified:
+                log.warning("Rejected Google OAuth linking to unverified email/none account: %s", email)
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An unverified password-based account already exists for this email address. Please sign in with your password to verify your account.",
+                )
+
+            # Conflicting external provider with differing credentials
+            if existing_user.provider not in ("email", "google", None) and not is_verified:
+                log.warning("Rejected Google OAuth linking to unverified account with provider %s: %s", existing_user.provider, email)
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An unverified account with another login method already exists for this email address.",
+                )
+
+            # If already a Google account but provider_id differs (conflicting Google identity)
+            if existing_user.provider == "google" and existing_user.provider_id and existing_user.provider_id != google_id:
+                log.warning("Rejected Google OAuth linking: conflicting Google identity for %s", email)
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This email address is already associated with a different Google account.",
+                )
+
+            # Safe linking: account was already verified
+            existing_user.provider = "google"
+            existing_user.provider_id = google_id
+            existing_user.email_verified = True
             if picture:
-                user.profile_image = picture
+                existing_user.profile_image = picture
             db.commit()
-            log.info("Linked Google account to existing user: %d (%s)", user.id, email)
+            user = existing_user
+            log.info("Linked Google account to verified user: %d (%s)", user.id, email)
         else:
             google_hash = google_id[:15]
             placeholder_phone = f"google_{google_hash}"
@@ -988,6 +1107,7 @@ async def google_login(request: Request, data: GoogleLoginRequest, response: Res
                 provider_id=google_id,
                 profile_image=picture,
                 role="Farmer",
+                email_verified=True,
                 is_active=True
             )
             db.add(user)
@@ -1226,25 +1346,17 @@ def claim_admin(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Allows authorized owner to elevate their active account to Admin with passcode."""
-    ADMIN_PASSCODE = os.getenv("ADMIN_PASSCODE", "kisaanbuddy_admin_2026")
-    if data.passcode.strip() != ADMIN_PASSCODE:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid administrator passcode."
-        )
-    current_user.role = "Admin"
-    db.commit()
-    log.info("User %d (%s) successfully claimed Admin privileges.", current_user.id, current_user.email or current_user.phone_number)
-    return {
-        "ok": True,
-        "message": "Admin privileges activated successfully.",
-        "role": "Admin",
-        "user": {
-            "id": current_user.id,
-            "name": current_user.name,
-            "email": current_user.email,
-            "phone_number": current_user.phone_number,
-            "role": current_user.role
-        }
-    }
+    """Informational endpoint replacing the deprecated self-service claim-admin backdoor.
+
+    Self-service administrator privilege elevation is permanently disabled.
+    Administrator roles must be provisioned directly by the platform administrator.
+    """
+    record_activity(
+        db,
+        "auth.claim_admin_rejected",
+        details={"user_id": current_user.id, "reason": "self_service_claim_disabled"},
+    )
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Self-service administrator privilege elevation is disabled. Administrator roles must be provisioned directly by the platform administrator.",
+    )
