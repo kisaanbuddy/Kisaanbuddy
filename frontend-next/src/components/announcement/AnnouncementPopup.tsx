@@ -68,7 +68,7 @@ export function getWhatsAppBusinessUrl(customMessage?: string) {
  * the general WhatsApp brand launch.
  */
 export function AnnouncementPopup() {
-  const { isReady, isLanguageModalOpen, lang } = useLanguage();
+  const { isReady, isLanguageModalOpen, lang, isLanguageSelected } = useLanguage();
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [isMounted, setIsMounted] = useState<boolean>(false);
   const prefersReducedMotion = useReducedMotion();
@@ -224,7 +224,7 @@ export function AnnouncementPopup() {
   useEffect(() => {
     setIsMounted(true);
 
-    if (!isReady) return;
+    if (!isReady || !isLanguageSelected) return;
 
     // Do not show while language selection modal is active
     if (isLanguageModalOpen) {
@@ -243,7 +243,7 @@ export function AnnouncementPopup() {
     } catch {
       // Fallback
     }
-  }, [isReady, isLanguageModalOpen]);
+  }, [isReady, isLanguageModalOpen, isLanguageSelected]);
 
   // Lock background scrolling while open
   useEffect(() => {

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { Suspense } from 'react';
 import './globals.css';
 import { Providers } from '@/components/Providers';
 import { Footer } from '@/components/Footer';
@@ -164,9 +165,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   var preferredLang = localStorage.getItem('kisaanbuddy_preferred_lang');
                   var sessionLang = sessionStorage.getItem('kisaanbuddy_session_lang');
                   var language = preferredLang || sessionLang;
-                  if (!language) {
-                    document.documentElement.classList.add('kb-fresh-session');
-                  } else {
+                  if (language) {
                     document.documentElement.lang = language;
                   }
                 } catch(e) {}
@@ -174,9 +173,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
-        <noscript>
-          <style>{`html.kb-fresh-session .app-shell-container, .kb-session-pending { display: block !important; }`}</style>
-        </noscript>
       </head>
       <body className="font-sans min-h-screen antialiased">
         <Providers>
@@ -193,7 +189,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               className="app-main flex-1 w-full page-gutter pt-4 md:pt-6 pb-24 md:pb-12"
             >
               <Breadcrumbs />
-              {children}
+              <Suspense fallback={<div className="min-h-[40vh] w-full" />}>
+                {children}
+              </Suspense>
             </main>
             <Footer />
           </div>

@@ -29,6 +29,7 @@ const SECTIONS: LegalSectionMeta[] = [
   { id: 'liability-disclaimer', number: '10', title: 'Limitation of Liability & Warranty Disclaimers' },
   { id: 'dispute-resolution', number: '11', title: 'Dispute Resolution & Governing Law (Patna, Bihar)' },
   { id: 'amendments', number: '12', title: 'Modifications to Terms & Severability' },
+  { id: 'publisher-structure', number: '13', title: 'Operational Structure & Publisher Transparency' },
 ];
 
 export function TermsClient() {
@@ -311,6 +312,38 @@ export function TermsClient() {
 
         <div className="p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 text-xs text-stone-600 dark:text-stone-400">
           For legal inquiries regarding these Terms, contact our legal counsel team at <a href="mailto:info@kisaanbuddy.com" className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">info@kisaanbuddy.com</a>.
+        </div>
+      </section>
+
+      {/* 13. Publisher & Operational Structure */}
+      <section id="publisher-structure" className="space-y-4 scroll-mt-24">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-stone-200 dark:border-stone-800">
+          <span className="flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs shrink-0">
+            13
+          </span>
+          <h2 className="text-xl sm:text-2xl font-bold font-display text-stone-900 dark:text-white">
+            Operational Structure &amp; Publisher Transparency
+          </h2>
+        </div>
+
+        <p>
+          KisaanBuddy (accessible at www.kisaanbuddy.com) is an independent agricultural technology software platform developed, maintained, and operated by its founding team in Patna, Bihar, India.
+        </p>
+
+        <p>
+          For digital infrastructure governance, privacy compliance under the Digital Personal Data Protection Act (DPDP), and advertising publisher relations (including Google AdSense and third-party advertising partners), KisaanBuddy is administered as an independent web publisher property. The platform does not claim corporate incorporation, public agency status, or government ministry affiliation.
+        </p>
+
+        <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 text-xs text-stone-700 dark:text-stone-300 space-y-1">
+          <p className="font-semibold text-emerald-950 dark:text-emerald-200">
+            Administrative &amp; Publisher Contact Desk:
+          </p>
+          <p>
+            Official Correspondence: <a href="mailto:info@kisaanbuddy.com" className="text-emerald-700 dark:text-emerald-400 font-bold underline">info@kisaanbuddy.com</a>
+          </p>
+          <p>
+            Operating Jurisdiction: Patna, Bihar - 800013, India
+          </p>
         </div>
       </section>
     </LegalPageLayout>

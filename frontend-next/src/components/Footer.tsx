@@ -108,7 +108,7 @@ export function Footer() {
             </Link>
 
             <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-md">
-              KisaanBuddy is an authentic agricultural technology platform purpose-built for Indian farmers. We bridge farm-level challenges with transparent mandi prices, genuine equipment and crop marketplace listings, certified crop leaf diagnosis, and agricultural labour coordination.
+              KisaanBuddy is an authentic agricultural technology platform purpose-built for Indian farmers. We bridge farm-level challenges with transparent mandi prices, genuine equipment and crop marketplace listings, AI-assisted crop disease advisory, and agricultural labour coordination.
             </p>
 
             <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed max-w-md">
@@ -328,7 +328,7 @@ export function Footer() {
         {/* pb-28 on mobile guarantees no obstruction by fixed MobileBottomNav */}
         <div className="mt-6 pt-6 border-t border-stone-100 dark:border-stone-850 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-stone-500 dark:text-stone-400 text-center sm:text-left pb-28 sm:pb-20 md:pb-4">
           <p className="max-w-3xl leading-relaxed">
-            KisaanBuddy is an independent agritech platform. We operate under strict transparency rules: authentic data sourcing, no simulated listings, verified seller accounts, and clear user privacy controls. All trademarks and agricultural data sources belong to their respective authorities.
+            KisaanBuddy is an independent agritech initiative developed and operated by its founding team in Patna, Bihar, India. Compliance &amp; publisher queries: info@kisaanbuddy.com. We operate under strict transparency rules: authentic data sourcing, no simulated listings, verified seller accounts, and clear user privacy controls. All trademarks and agricultural data sources belong to their respective authorities.
           </p>
           <p className="shrink-0 font-medium">
             Copyright &copy; 2026 KisaanBuddy. All Rights Reserved.

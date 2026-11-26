@@ -1198,6 +1198,10 @@ export function AboutClient() {
             <div className="mt-6 pt-4 border-t border-border/30 text-[11px] text-muted-foreground">
               <strong>Ground Truth Policy:</strong> Founder credentials and biographies reflect verified project contributions. KisaanBuddy does not invent corporate accolades, artificial designations, or synthetic founder portraits.
             </div>
+
+            <div className="mt-4 pt-4 border-t border-border/30 text-[11px] text-muted-foreground leading-relaxed">
+              <strong>Operational Structure &amp; Publisher Transparency:</strong> KisaanBuddy is an independent agritech software initiative developed and operated by its founding team in Patna, Bihar, India. For digital infrastructure, privacy compliance, and web publisher administration (including Google AdSense and third-party API services), operations are managed directly by the founding team. Administrative inquiries and compliance correspondence: <a href="mailto:info@kisaanbuddy.com" className="text-emerald-700 dark:text-emerald-400 font-semibold underline">info@kisaanbuddy.com</a>.
+            </div>
           </div>
         </div>
       </section>

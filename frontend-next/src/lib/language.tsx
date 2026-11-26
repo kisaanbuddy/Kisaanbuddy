@@ -1,13 +1,14 @@
 "use client"
 
-import { createContext, useContext, useLayoutEffect, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 import en from "./locales/en.json"
+import hi from "./locales/hi.json"
 import { translateText, translateBatch } from "./translation-client"
 
 // Dynamic loaders for non-default languages to eliminate ~900 KB of unused JSON from initial bundle
 const LOCALE_LOADERS: Record<Lang, () => Promise<any>> = {
   en: async () => en,
-  hi: () => import("./locales/hi.json").then((m) => m.default),
+  hi: async () => hi,
   kn: () => import("./locales/kn.json").then((m) => m.default),
   ta: () => import("./locales/ta.json").then((m) => m.default),
   te: () => import("./locales/te.json").then((m) => m.default),
@@ -158,8 +159,8 @@ export const SESSION_LANG_KEY = "kisaanbuddy_session_lang"
 export const SESSION_CONFIRMED_KEY = "kisaanbuddy_session_confirmed"
 export const PREFERRED_LANG_KEY = "kisaanbuddy_preferred_lang"
 
-// In-memory cache of loaded locales (English bundled statically as instant fallback)
-export const T: Record<string, any> = { en }
+// In-memory cache of loaded locales (English and Hindi bundled statically for instant SSR)
+export const T: Record<string, any> = { en, hi }
 
 export async function loadLocale(targetLang: Lang): Promise<any> {
   if (T[targetLang]) return T[targetLang]
@@ -313,38 +314,43 @@ const LanguageContext = createContext<LanguageContextType>({
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("hi")
-  const [translations, setTranslations] = useState<any>(en)
+  const [translations, setTranslations] = useState<any>(hi)
   const [isReady, setIsReady] = useState<boolean>(false)
   const [isLanguageSelected, setIsLanguageSelected] = useState<boolean>(false)
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState<boolean>(false)
 
   // A deliberate selection persists across visits. On a first visit, browser
-  // language only preselects the welcome screen; it never skips consent.
-  useLayoutEffect(() => {
+  // language preselects the language; non-blocking banner offers quick switching.
+  useEffect(() => {
     try {
       const preferred = localStorage.getItem(PREFERRED_LANG_KEY) as Lang | null
       const sessionLanguage = sessionStorage.getItem(SESSION_LANG_KEY) as Lang | null
       const savedLanguage =
         (preferred && SELECTABLE_LANGS.includes(preferred) && preferred) ||
         (sessionLanguage && SELECTABLE_LANGS.includes(sessionLanguage) && sessionLanguage)
-      const browserLanguage = getBrowserLanguage()
-      const candidate = savedLanguage || browserLanguage
 
-      if (candidate) {
-        setLangState(candidate)
-        setIsLanguageSelected(Boolean(savedLanguage))
+      if (savedLanguage) {
+        setLangState(savedLanguage)
+        setIsLanguageSelected(true)
         if (typeof document !== "undefined") {
-          document.documentElement.lang = candidate
+          document.documentElement.lang = savedLanguage
         }
-        if (candidate === "en") {
+        if (savedLanguage === "en") {
           setTranslations(en)
+        } else if (savedLanguage === "hi") {
+          setTranslations(hi)
         } else {
-          void loadLocale(candidate).then((data) => {
+          void loadLocale(savedLanguage).then((data) => {
             setTranslations(data)
           })
         }
       } else {
+        // First visit: default is Hindi (matching SSR HTML). The non-blocking
+        // FarmerLanguageBanner invites the user to select their preferred language.
         setIsLanguageSelected(false)
+        if (typeof document !== "undefined") {
+          document.documentElement.lang = "hi"
+        }
       }
     } catch {
       setIsLanguageSelected(false)
@@ -395,6 +401,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
     if (l === "en") {
       setTranslations(en)
+    } else if (l === "hi") {
+      setTranslations(hi)
     } else {
       void loadLocale(l).then((data) => {
         setTranslations(data)
