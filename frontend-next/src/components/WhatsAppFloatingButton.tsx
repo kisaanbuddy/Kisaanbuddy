@@ -28,7 +28,7 @@ export function WhatsAppFloatingButton({
     : `https://wa.me/${cleanNumber}`;
 
   return (
-    <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px)+10px)] md:bottom-6 right-3.5 sm:right-6 z-40 group">
+    <div className="kb-whatsapp-float fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px)+10px)] md:bottom-6 right-3.5 sm:right-6 z-40 group">
       <a
         href={waUrl}
         target="_blank"

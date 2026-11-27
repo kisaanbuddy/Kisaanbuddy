@@ -44,8 +44,14 @@ export function AppNavigationShell() {
 
   // 3. All other internal pages: Clean, compact, module-specific contextual header
   return (
-    <React.Suspense fallback={<div className="h-14 w-full bg-white dark:bg-stone-900 border-b border-border/40" />}>
-      <CompactInternalHeader />
-    </React.Suspense>
+    <>
+      <div className="hidden md:contents">
+        <React.Suspense fallback={<div className="h-14 w-full bg-white dark:bg-stone-900 border-b border-border/40" />}>
+          <CompactInternalHeader />
+        </React.Suspense>
+      </div>
+      <MobileAppHeader />
+    </>
   );
 }
+
