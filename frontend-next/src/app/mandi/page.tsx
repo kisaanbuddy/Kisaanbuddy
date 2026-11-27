@@ -1,20 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import MandiClient from './MandiClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Live Mandi Prices & Market Rates | मंडी भाव',
-  description: 'Track real-time eNAM mandi market rates for crops across India. Get historical price charts, daily trends, and volume indicators.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/mandi',
-  },
-  openGraph: {
-    title: 'Live Mandi Prices & Market Rates | मंडी भाव',
-    description: 'Track real-time eNAM mandi market rates for crops across India. Get historical price charts, daily trends, and volume indicators.',
-    url: 'https://www.kisaanbuddy.com/mandi',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/mandi',
+  title: 'Live Mandi Prices & Market Rates | मंडी भाव | KisaanBuddy',
+  description:
+    'Track real-time eNAM and APMC mandi market rates for crops across India with historical price charts, daily trends, and arrival volumes.',
+});
 
 export default function MandiPage() {
   const webAppSchema = {

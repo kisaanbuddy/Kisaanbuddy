@@ -9,9 +9,10 @@ const PROTECTED_PATHS = [
   "/dashboard",
   "/profile",
   "/farmer-profile",
-  "/soil-health",
-  "/khet-diary",
   "/settings",
+  "/reports",
+  "/crops",
+  "/admin",
 ];
 
 function isProtectedPath(pathname: string) {

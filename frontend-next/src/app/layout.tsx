@@ -11,6 +11,7 @@ import { MobileMenuDrawer } from '@/components/navigation/MobileMenuDrawer';
 import { AppNavigationShell } from '@/components/navigation/AppNavigationShell';
 import { AnnouncementPopup } from '@/components/announcement/AnnouncementPopup';
 import { WhatsAppFloatingButton } from '@/components/WhatsAppFloatingButton';
+import { CANONICAL_ORIGIN } from '@/lib/seo';
 
 /* ---------- System font stacks ----------
  * Replaced next/font/google to avoid build-time downloads from
@@ -26,9 +27,10 @@ const FONT_DISPLAY =
   'Outfit, Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://www.kisaanbuddy.com'),
-  title: 'KisaanBuddy — Kheti ka har kaam, ab ek hi jagah | Agriculture Platform',
-  description: 'A practical digital companion for Indian farmers that brings crop advice, live mandi rates, farm labour connections, and useful agricultural services together.',
+  metadataBase: new URL(CANONICAL_ORIGIN),
+  title: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
+  description:
+    'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers on KisaanBuddy.',
   keywords: ['agriculture', 'farming', 'AI', 'crop disease', 'mandi prices', 'India', 'kisan', 'KisaanBuddy'],
   verification: {
     google: "kfmlZ8-_aU6xz_Fa2Av0DMUDhujjqvjIMIj948TZFns" ,
@@ -41,10 +43,11 @@ export const metadata: Metadata = {
     title: 'KisaanBuddy',
   },
   openGraph: {
-    title: 'KisaanBuddy — Kheti ka har kaam, ab ek hi jagah',
-    description: 'A practical digital companion for Indian farmers bringing crop advice, mandi rates, and agricultural services together.',
+    title: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
+    description:
+      'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers on KisaanBuddy.',
     type: 'website',
-    url: 'https://www.kisaanbuddy.com',
+    siteName: 'KisaanBuddy',
     images: [
       {
         url: '/logo.png',
@@ -56,8 +59,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'KisaanBuddy — Kheti ka har kaam, ab ek hi jagah',
-    description: 'A practical digital companion for Indian farmers bringing crop advice, mandi rates, and agricultural services together.',
+    title: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
+    description:
+      'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers.',
     images: ['/logo.png'],
   },
   other: {
@@ -152,9 +156,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   document.cookie = 'kisaanbuddy_lang=; Path=/; Max-Age=0; SameSite=Lax';
 
                   var sessionLang = sessionStorage.getItem('kisaanbuddy_session_lang');
-                  if (!sessionLang) {
-                    document.documentElement.classList.add('kb-fresh-session');
-                  } else {
+                  if (sessionLang) {
                     document.documentElement.lang = sessionLang;
                   }
                 } catch(e) {}
@@ -162,9 +164,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             `,
           }}
         />
-        <noscript>
-          <style>{`html.kb-fresh-session .app-shell-container, .kb-session-pending { display: block !important; }`}</style>
-        </noscript>
       </head>
       <body className="font-sans min-h-screen antialiased">
         <Providers>

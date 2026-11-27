@@ -1,22 +1,16 @@
 import type { Metadata } from 'next';
 import { ContactClient } from './ContactClient';
+import { buildPublicMetadata, CANONICAL_ORIGIN } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Contact Us | KisaanBuddy',
-  description: 'Have any questions, issues, or partnership proposals? Get in touch with the KisaanBuddy co-founding team. Write us directly or send a query through our contact form.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/contact',
-  },
-  openGraph: {
-    title: 'Contact Us | KisaanBuddy',
-    description: 'Connect with KisaanBuddy founders and support teams.',
-    url: 'https://www.kisaanbuddy.com/contact',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/contact',
+  title: 'Contact KisaanBuddy — Farmer Support & Inquiries',
+  description:
+    'Get in touch with the KisaanBuddy team for farmer support, data corrections, or agricultural partnerships via email or our contact form.',
+});
 
 export default function ContactPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.kisaanbuddy.com';
+  const siteUrl = CANONICAL_ORIGIN;
   
   const contactPageSchema = {
     '@context': 'https://schema.org',

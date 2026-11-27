@@ -1,37 +1,21 @@
 import { MetadataRoute } from 'next';
+import { CANONICAL_ORIGIN } from '@/lib/seo';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.kisaanbuddy.com';
-
   return {
     rules: [
       {
         userAgent: '*',
         allow: '/',
+        // Only disallow JSON/backend API endpoints.
+        // Private and auth pages are intentionally crawlable so Googlebot can observe
+        // their noindex / X-Robots-Tag directives and drop them from search results.
         disallow: [
-          '/dashboard',
-          '/dashboard/*',
           '/api',
           '/api/*',
-          '/admin',
-          '/admin/*',
-          '/profile',
-          '/profile/*',
-          '/farmer-profile',
-          '/farmer-profile/*',
-          '/expert-dashboard',
-          '/expert-dashboard/*',
-          '/settings',
-          '/settings/*',
-          '/onboarding',
-          '/onboarding/*',
-          '/reports',
-          '/reports/*',
-          '/forgot-password',
-          '/reset-password',
         ],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: `${CANONICAL_ORIGIN}/sitemap.xml`,
   };
 }

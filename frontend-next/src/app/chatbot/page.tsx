@@ -1,37 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import ChatbotClient from './ChatbotClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'AI Farming Advisor & Voice Agronomist | कृषक AI सलाहकार | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/chatbot',
+  title: 'AI Farming Advisor & Voice Help | कृषक सलाहकार | KisaanBuddy',
   description:
-    'Multilingual, voice-first AI Agricultural Advisor for Indian farmers. Speak or type in Hindi, Kannada, Telugu, Tamil, Marathi, Bengali, Gujarati, Punjabi, Malayalam, and English for crop diagnosis, fertilizer schedules, mandi prices, and nearby Krishi Vigyan Kendra contacts.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/chatbot',
-  },
-  openGraph: {
-    title: 'AI Farming Advisor & Voice Agronomist | KisaanBuddy',
-    description:
-      'Voice-first AI Agronomist for Indian farmers. Real-time crop diagnostics, ICAR-grounded agronomic advice, and verified government agricultural contacts across India.',
-    url: 'https://www.kisaanbuddy.com/chatbot',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy AI Agricultural Advisor',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'AI Farming Advisor | KisaanBuddy',
-    description:
-      'Voice-first AI Agronomist for Indian farmers. Get instant crop disease diagnosis, fertilizer advice, and nearby agriculture officer phone numbers.',
-    images: ['/logo.png'],
-  },
-};
+    'Multilingual voice-first AI agricultural advisor in 11 Indian languages for crop disease advice, fertilizer schedules, mandi rates, and KVK contacts.',
+});
 
 export default function ChatbotPage() {
   const webAppSchema = {

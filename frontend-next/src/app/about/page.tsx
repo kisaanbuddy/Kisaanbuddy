@@ -1,21 +1,13 @@
 import type { Metadata } from 'next';
 import { AboutClient } from './AboutClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'About Us — Building Technology That Understands Farming | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/about',
+  title: 'About KisaanBuddy — Authentic Agritech for Indian Farms',
   description:
-    'Learn about KisaanBuddy — an AI-powered agricultural advisory platform bringing practical machine learning, live AGMARKNET mandi rates, and vernacular weather intelligence to Indian farmers.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/about',
-  },
-  openGraph: {
-    title: 'About Us — Building Technology That Understands Farming | KisaanBuddy',
-    description:
-      'An ambitious attempt to bring AI, agricultural intelligence and accessible technology closer to India’s farmers.',
-    url: 'https://www.kisaanbuddy.com/about',
-    type: 'website',
-  },
-};
+    'Learn how KisaanBuddy builds Reality-First agricultural tools, live AGMARKNET mandi rates, crop diagnostics, and vernacular weather intelligence in India.',
+});
 
 export default function AboutPage() {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.kisaanbuddy.com';

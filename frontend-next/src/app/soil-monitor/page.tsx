@@ -1,11 +1,14 @@
-import type { Metadata } from "next"
-import SoilMonitorClient from "./SoilMonitorClient"
+import type { Metadata } from "next";
+import SoilMonitorClient from "./SoilMonitorClient";
+import { buildPublicMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Smart Soil Monitor | KisaanBuddy",
-  description: "Live, verified readings from your connected KisaanBuddy soil sensor.",
-}
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/soil-monitor",
+  title: "Smart Soil Monitor — Live IoT Sensor Data | KisaanBuddy",
+  description:
+    "Monitor live soil moisture, temperature, pH, and N-P-K readings from your connected KisaanBuddy ESP32 agricultural soil sensor.",
+});
 
 export default function SoilMonitorPage() {
-  return <SoilMonitorClient />
+  return <SoilMonitorClient />;
 }

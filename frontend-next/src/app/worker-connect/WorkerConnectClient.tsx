@@ -122,10 +122,14 @@ export default function WorkerConnectClient() {
   // 5 Tabs matching screenshot
   const [activeTab, setActiveTab] = useState<TabMode>("find_workers")
 
-  // Check URL params for initial tab
+  // Check URL params for initial tab (preserving legacy query parameter aliases)
   useEffect(() => {
     const tab = searchParams?.get("tab")
-    if (
+    if (tab === "wage_benchmarks") {
+      setActiveTab("wage_intelligence")
+    } else if (tab === "services") {
+      setActiveTab("find_workers")
+    } else if (
       tab === "find_jobs" ||
       tab === "post_job" ||
       tab === "find_workers" ||

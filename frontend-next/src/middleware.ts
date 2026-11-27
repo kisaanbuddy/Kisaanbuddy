@@ -5,7 +5,54 @@ const PROTECTED_PATHS = [
   "/profile",
   "/farmer-profile",
   "/settings",
+  "/reports",
+  "/crops",
+  "/admin",
 ];
+
+const NOINDEX_FOLLOW_PATHS = [
+  "/login",
+  "/signup",
+];
+
+const NOINDEX_NOFOLLOW_PATHS = [
+  "/dashboard",
+  "/profile",
+  "/farmer-profile",
+  "/settings",
+  "/reports",
+  "/crops",
+  "/admin",
+  "/expert-dashboard",
+  "/onboarding",
+  "/orders",
+  "/forgot-password",
+  "/reset-password",
+];
+
+function matchesAnyPath(pathname: string, paths: string[]) {
+  return paths.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`)
+  );
+}
+
+function robotsHeaderForPath(pathname: string): string | null {
+  if (matchesAnyPath(pathname, NOINDEX_NOFOLLOW_PATHS)) {
+    return "noindex, nofollow";
+  }
+  if (matchesAnyPath(pathname, NOINDEX_FOLLOW_PATHS)) {
+    return "noindex, follow";
+  }
+  return null;
+}
+
+function applyRobotsHeader(response: NextResponse, pathname: string): NextResponse {
+  const directive = robotsHeaderForPath(pathname);
+  if (directive) {
+    response.headers.set("X-Robots-Tag", directive);
+  }
+  return response;
+}
 
 function backendUrl() {
   return (
@@ -21,7 +68,9 @@ function loginRedirect(request: NextRequest) {
   loginUrl.pathname = "/login";
   loginUrl.search = "";
   loginUrl.searchParams.set("next", request.nextUrl.pathname);
-  return NextResponse.redirect(loginUrl);
+  const res = NextResponse.redirect(loginUrl);
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
 }
 
 /** fetch with an explicit timeout so a cold-starting Render instance
@@ -42,10 +91,11 @@ async function fetchWithTimeout(
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const protectedRoute = PROTECTED_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`)
-  );
-  if (!protectedRoute) return NextResponse.next();
+  const protectedRoute = matchesAnyPath(pathname, PROTECTED_PATHS);
+
+  if (!protectedRoute) {
+    return applyRobotsHeader(NextResponse.next(), pathname);
+  }
 
   const cookie = request.headers.get("cookie");
   const hasSession = request.cookies.has("krishiai_session");
@@ -60,7 +110,9 @@ export async function middleware(request: NextRequest) {
       cache: "no-store",
     });
 
-    if (me.ok) return NextResponse.next();
+    if (me.ok) {
+      return applyRobotsHeader(NextResponse.next(), pathname);
+    }
 
     // Anything other than 401, or no refresh cookie → force re-login.
     if (me.status !== 401 || !hasRefresh) return loginRedirect(request);
@@ -72,7 +124,7 @@ export async function middleware(request: NextRequest) {
     );
     if (!refresh.ok) return loginRedirect(request);
 
-    const response = NextResponse.next();
+    const response = applyRobotsHeader(NextResponse.next(), pathname);
     // Forward ALL Set-Cookie headers (get() returns only the first one).
     const setCookies: string[] = (refresh.headers as any).getSetCookie?.() ??
       (refresh.headers.get("set-cookie") ?? "").split(/,(?=[^ ])/);
@@ -86,7 +138,9 @@ export async function middleware(request: NextRequest) {
     // load and allow the client-side AuthGate to validate once the
     // backend finishes starting up. This is far better than false-
     // logging the user out on every cold start.
-    if (hasSession || hasRefresh) return NextResponse.next();
+    if (hasSession || hasRefresh) {
+      return applyRobotsHeader(NextResponse.next(), pathname);
+    }
     return loginRedirect(request);
   }
 }
@@ -97,5 +151,15 @@ export const config = {
     "/profile/:path*",
     "/farmer-profile/:path*",
     "/settings/:path*",
+    "/reports/:path*",
+    "/crops/:path*",
+    "/admin/:path*",
+    "/expert-dashboard/:path*",
+    "/onboarding/:path*",
+    "/orders/:path*",
+    "/login/:path*",
+    "/signup/:path*",
+    "/forgot-password/:path*",
+    "/reset-password/:path*",
   ],
 };

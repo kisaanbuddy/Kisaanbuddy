@@ -510,7 +510,7 @@ export function MarketplaceHero() {
 
                   {/* Bottom Action */}
                   <Link
-                    href="/crop-doctor"
+                    href="/disease"
                     className="w-full mt-1 py-2.5 px-3 rounded-xl bg-teal-600/10 hover:bg-teal-600/20 text-teal-900 dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <span>Launch AI Crop Doctor & Field Diagnosis</span>

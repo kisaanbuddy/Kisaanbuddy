@@ -1,20 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import DiseaseClient from './DiseaseClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Crop Leaf Disease Detection Online | फसल की बीमारी की पहचान',
-  description: 'Upload a photo of your crop leaf and get instant diagnosis, organic remedies, and chemical treatment guidelines.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/disease',
-  },
-  openGraph: {
-    title: 'Crop Leaf Disease Detection Online | फसल की बीमारी की पहचान',
-    description: 'Upload a photo of your crop leaf and get instant diagnosis, organic remedies, and chemical treatment guidelines.',
-    url: 'https://www.kisaanbuddy.com/disease',
-    type: 'website',
-  }
-};
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/disease',
+  title: 'Crop Leaf Disease Detection | फसल की बीमारी की पहचान',
+  description:
+    'Upload a photo of your crop leaf for instant pathogen diagnosis, ICAR-grounded organic remedies, and CIBRC treatment guidelines on KisaanBuddy.',
+});
 
 export default function DiseasePage() {
   const webAppSchema = {

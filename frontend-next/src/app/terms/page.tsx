@@ -1,19 +1,13 @@
 import type { Metadata } from 'next';
 import { TermsClient } from './TermsClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Terms & Conditions | KisaanBuddy — Real Agricultural Intelligence',
-  description: 'Official Terms and Conditions for KisaanBuddy. Review platform governance, agricultural marketplace terms, seller responsibilities, reality-first authenticity rules, and dispute resolution.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/terms',
-  },
-  openGraph: {
-    title: 'Terms & Conditions | KisaanBuddy',
-    description: 'Platform governance, marketplace terms, and user guidelines for KisaanBuddy smart agricultural platform.',
-    url: 'https://www.kisaanbuddy.com/terms',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/terms',
+  title: 'Terms & Conditions — Marketplace & Platform | KisaanBuddy',
+  description:
+    'Official Terms and Conditions for KisaanBuddy covering platform governance, agricultural marketplace rules, reality-first standards, and user duties.',
+});
 
 export default function TermsPage() {
   return <TermsClient />;

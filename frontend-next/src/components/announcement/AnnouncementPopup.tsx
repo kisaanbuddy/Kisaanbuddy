@@ -226,6 +226,18 @@ export function AnnouncementPopup() {
 
     if (!isReady) return;
 
+    // Never block automated crawlers or non-homepage deep links with a welcome modal
+    if (
+      typeof window !== "undefined" &&
+      (window.location.pathname !== "/" ||
+        navigator.webdriver ||
+        /bot|crawler|spider|crawling|googlebot|bingbot|slurp|duckduckbot|baiduspider|yandex|lighthouse|pagespeed|headless/i.test(
+          navigator.userAgent || ""
+        ))
+    ) {
+      return;
+    }
+
     // Do not show while language selection modal is active
     if (isLanguageModalOpen) {
       setIsOpen(false);

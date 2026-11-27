@@ -560,7 +560,7 @@ export function HeroFeatureShowcase() {
 
             {/* 9. Farming Knowledge & Satellite Radar */}
             <Link
-              href="/crops"
+              href="/satellite"
               className="group relative flex flex-col justify-between p-3 rounded-2xl bg-[#FBFDF9] dark:bg-stone-800/60 border border-stone-200/90 dark:border-stone-700/80 hover:border-cyan-500/50 hover:shadow-[0_8px_20px_rgba(6,182,212,0.12)] transition-all duration-300 hover:-translate-y-0.5"
             >
               <div>

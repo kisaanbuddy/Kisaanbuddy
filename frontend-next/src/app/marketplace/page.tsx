@@ -1,37 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import MarketplaceClient from './MarketplaceClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Krishi Marketplace — Buy & Sell Farm Produce & Machinery | किसान बाज़ार | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/marketplace',
+  title: 'Krishi Marketplace — Farm Equipment & Produce | किसान बाज़ार',
   description:
-    'Connect directly with verified agricultural buyers, trade fresh harvest produce at transparent mandi rates, and rent or purchase tractors and farming equipment across India with zero middlemen.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/marketplace',
-  },
-  openGraph: {
-    title: 'Krishi Marketplace — Buy & Sell Farm Produce & Machinery | KisaanBuddy',
-    description:
-      'Direct farm-to-buyer agricultural marketplace. Connect with verified institutional buyers, browse verified farm machinery, and list crop harvests.',
-    url: 'https://www.kisaanbuddy.com/marketplace',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy Krishi Marketplace',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Krishi Marketplace — Buy & Sell Farm Produce & Machinery | KisaanBuddy',
-    description:
-      'Direct farm-to-buyer agricultural marketplace. Connect with verified institutional buyers, browse verified farm machinery, and list crop harvests.',
-    images: ['/logo.png'],
-  },
-};
+    'Connect with verified agricultural buyers, trade harvest produce, and compare authentic tractor and farm machinery models across India on KisaanBuddy.',
+});
 
 export default function MarketplacePage() {
   const marketplaceSchema = {

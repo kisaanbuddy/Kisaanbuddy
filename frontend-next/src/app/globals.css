@@ -581,10 +581,9 @@
 }
 
 
-/* Language Selection Flow & Anti-Flicker Protection */
-html.kb-fresh-session .app-shell-container,
+/* Language session state helper */
 .kb-session-pending {
-  display: none !important;
+  display: block;
 }
 
 /* ============================================================

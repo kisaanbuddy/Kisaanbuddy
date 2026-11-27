@@ -118,86 +118,121 @@ export function Footer() {
             {/* Quick Feature Badges */}
             <div className="pt-2 flex flex-wrap gap-2 text-[11px] font-semibold text-emerald-900 dark:text-emerald-300">
               <Link
-                href="/disease"
+                href="/fasal"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/50 hover:bg-emerald-100 transition-colors"
               >
                 <Leaf className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Crop Doctor</span>
+                <span>Fasal Hub</span>
               </Link>
               <Link
-                href="/mandi"
+                href="/madad"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/50 hover:bg-emerald-100 transition-colors"
               >
-                <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Live Mandi</span>
+                <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Madad Hub</span>
               </Link>
               <Link
-                href="/marketplace"
+                href="/chatbot"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/50 hover:bg-emerald-100 transition-colors"
               >
-                <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Agri Marketplace</span>
+                <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>AI Advisor</span>
               </Link>
             </div>
           </div>
 
           {/* ========================================================= */}
-          {/* SECTION 2: QUICK LINKS (Span 3 on LG)                     */}
+          {/* SECTION 2: AGRICULTURAL TOOLS (Span 3 on LG)              */}
           {/* ========================================================= */}
           <div className="lg:col-span-3 space-y-3">
             <h2 className="text-xs font-black uppercase tracking-wider text-emerald-900 dark:text-emerald-400 flex items-center gap-2">
               <Compass className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Quick Links</span>
+              <span>Agricultural Tools</span>
             </h2>
-            <nav aria-label="Core agricultural tools" className="space-y-2 text-xs font-semibold">
+            <nav aria-label="Core agricultural tools" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-x-3 gap-y-1.5 text-xs font-semibold">
               <Link
                 href="/"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
                 <span>Home</span>
               </Link>
               <Link
                 href="/disease"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Crop Doctor (Disease Detection)</span>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Crop Doctor</span>
               </Link>
               <Link
-                href="/marketplace"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+                href="/crop-predictor"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Agriculture Marketplace</span>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Crop Predictor</span>
               </Link>
               <Link
                 href="/mandi"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Live Mandi Prices</span>
-              </Link>
-              <Link
-                href="/worker-connect"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
-              >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>AgriLabour (Agricultural Workforce)</span>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Mandi Prices</span>
               </Link>
               <Link
                 href="/weather"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Weather Intelligence &amp; Alerts</span>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Farm Weather</span>
               </Link>
               <Link
-                href="/contact"
-                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+                href="/soil-health"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
-                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Contact Us</span>
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Soil Health</span>
+              </Link>
+              <Link
+                href="/schemes"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Govt Schemes</span>
+              </Link>
+              <Link
+                href="/marketplace"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Marketplace</span>
+              </Link>
+              <Link
+                href="/worker-connect"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>AgriLabour</span>
+              </Link>
+              <Link
+                href="/khet-diary"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Khet Diary</span>
+              </Link>
+              <Link
+                href="/satellite"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Satellite Radar</span>
+              </Link>
+              <Link
+                href="/soil-monitor"
+                className="flex items-center gap-1.5 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all shrink-0" />
+                <span>Soil Monitor</span>
               </Link>
             </nav>
           </div>
@@ -266,11 +301,25 @@ export function Footer() {
                 <span>About Us</span>
               </Link>
               <Link
-                href="/about#mission"
+                href="/features"
                 className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
                 <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Our Mission</span>
+                <span>Features</span>
+              </Link>
+              <Link
+                href="/founders"
+                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <span>Founders</span>
+              </Link>
+              <Link
+                href="/impact"
+                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <span>Impact</span>
               </Link>
               <Link
                 href="/contact"

@@ -2,37 +2,14 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import SoilHealthClient from './SoilHealthClient';
 import { TestTube, Sparkles, Sprout, ShieldCheck, Activity } from 'lucide-react';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Soil Health Card Analysis & Fertilizer Dosage Advisor | मिट्टी परीक्षण | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/soil-health',
+  title: 'Soil Health & Fertilizer Advisor | मिट्टी परीक्षण | KisaanBuddy',
   description:
-    'Interpret your Soil Health Card test values online. Calculate custom scientific N-P-K fertilizer dosages, soil pH corrections (lime/gypsum), and organic carbon amendments for Indian farmland.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/soil-health',
-  },
-  openGraph: {
-    title: 'Soil Health Card Analysis & Fertilizer Dosage Advisor | KisaanBuddy',
-    description:
-      'Enter your Soil Health Card parameters to receive precision fertilizer dosages, pH corrections, and soil organic carbon advice.',
-    url: 'https://www.kisaanbuddy.com/soil-health',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy AI Soil Health Advisor',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Soil Health Card Analysis & Fertilizer Dosage Advisor | KisaanBuddy',
-    description:
-      'Enter your Soil Health Card parameters to receive precision fertilizer dosages, pH corrections, and soil organic carbon advice.',
-    images: ['/logo.png'],
-  },
-};
+    'Analyze your Soil Health Card N-P-K, pH, and organic carbon values to calculate balanced fertilizer dosages and soil amendments for Indian crops.',
+});
 
 export default function SoilHealthPage() {
   const webAppSchema = {

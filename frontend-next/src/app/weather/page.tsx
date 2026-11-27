@@ -1,20 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import WeatherClient from './WeatherClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Farm Weather Forecast | KisaanBuddy',
-  description: 'Get real-time weather forecasts, humidity, wind speeds, and hyper-local agricultural weather advice for your crops.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/weather',
-  },
-  openGraph: {
-    title: 'Farm Weather Forecast | KisaanBuddy',
-    description: 'Get real-time weather forecasts, humidity, wind speeds, and hyper-local agricultural weather advice for your crops.',
-    url: 'https://www.kisaanbuddy.com/weather',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/weather',
+  title: 'Farm Weather Forecast & Spray Advisory | KisaanBuddy',
+  description:
+    'Get hyper-local farm weather forecasts, rain alerts, humidity, wind speeds, and crop spraying advisories across India on KisaanBuddy.',
+});
 
 export default function WeatherPage() {
   const webAppSchema = {

@@ -3,37 +3,14 @@ import { Suspense } from 'react';
 import SchemesClient from './SchemesClient';
 import ALL_SCHEMES_DATA from '@/lib/schemes-data.json';
 import { CheckCircle2, FileText, IndianRupee, Landmark, ExternalLink, ShieldCheck } from 'lucide-react';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Government Agriculture Schemes & Subsidy Eligibility | सरकारी योजनाएं | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/schemes',
+  title: 'Govt Agri Schemes & Subsidies | सरकारी योजनाएं | KisaanBuddy',
   description:
-    'Search and check eligibility for verified central and state agriculture schemes: PM-KISAN, Kisan Credit Card (KCC), PMFBY Crop Insurance, PM-KUSUM Solar Pumps, and tractor mechanization subsidies with required documents.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/schemes',
-  },
-  openGraph: {
-    title: 'Government Agriculture Schemes & Subsidy Eligibility | KisaanBuddy',
-    description:
-      'Search verified Indian agriculture schemes: PM-KISAN, KCC, PMFBY, PM-KUSUM, and farm machinery subsidies with eligibility checklists.',
-    url: 'https://www.kisaanbuddy.com/schemes',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy Govt Agriculture Schemes',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Government Agriculture Schemes & Subsidy Eligibility | KisaanBuddy',
-    description:
-      'Search verified Indian agriculture schemes: PM-KISAN, KCC, PMFBY, PM-KUSUM, and farm machinery subsidies with eligibility checklists.',
-    images: ['/logo.png'],
-  },
-};
+    'Check eligibility and required documents for PM-KISAN, KCC, PMFBY crop insurance, PM-KUSUM solar pumps, and state agriculture subsidy schemes in India.',
+});
 
 export default function SchemesPage() {
   const webAppSchema = {

@@ -1,21 +1,13 @@
 import type { Metadata } from "next";
 import { FeaturesClient } from "./FeaturesClient";
+import { buildPublicMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Features — KisaanBuddy Agricultural Intelligence Platform",
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/features",
+  title: "Platform Features — AI & Agri Tools | KisaanBuddy",
   description:
-    "Explore KisaanBuddy's full suite of agricultural tools: AI Farm Advisor, Crop Doctor, Mandi Prices, Weather Advisory, Soil Health, and Direct Marketplace.",
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/features',
-  },
-  openGraph: {
-    title: "Features — KisaanBuddy Agricultural Intelligence Platform",
-    description:
-      "Explore KisaanBuddy's full suite of agricultural tools: AI Farm Advisor, Crop Doctor, Mandi Prices, Weather Advisory, Soil Health, and Direct Marketplace.",
-    url: 'https://www.kisaanbuddy.com/features',
-    type: 'website',
-  },
-};
+    "Explore KisaanBuddy tools: AI Farm Advisor, Crop Doctor, live Mandi Prices, Weather Advisory, Soil Health Card analysis, and AgriLabour.",
+});
 
 export default function FeaturesPage() {
   return <FeaturesClient />;

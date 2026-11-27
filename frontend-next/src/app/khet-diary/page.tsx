@@ -1,37 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import KhetDiaryClient from './KhetDiaryClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Khet Diary — Digital Farm Ledger & Expense Tracker | खेत डायरी | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/khet-diary',
+  title: 'Khet Diary — Farm Ledger & Accounts | खेत डायरी | KisaanBuddy',
   description:
-    'Maintain daily farm accounts, record crop input costs (seeds, fertilizers, diesel, labor), track mandi sales revenue, and calculate crop-wise profit per acre with KisaanBuddy Khet Diary.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/khet-diary',
-  },
-  openGraph: {
-    title: 'Khet Diary — Digital Farm Ledger & Expense Tracker | KisaanBuddy',
-    description:
-      'Digital Farm Logbook and Ledger. Record daily farm tasks, input costs, harvest sales revenues, and calculate crop net profit.',
-    url: 'https://www.kisaanbuddy.com/khet-diary',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy Khet Diary',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Khet Diary — Digital Farm Ledger & Expense Tracker | KisaanBuddy',
-    description:
-      'Digital Farm Logbook and Ledger. Record daily farm tasks, input costs, harvest sales revenues, and calculate crop net profit.',
-    images: ['/logo.png'],
-  },
-};
+    'Record daily farm expenses, seed and fertilizer costs, and mandi harvest sales to track crop-wise profit per acre with KisaanBuddy Khet Diary.',
+});
 
 export default function KhetDiaryPage() {
   const webAppSchema = {

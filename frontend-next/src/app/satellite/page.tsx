@@ -1,14 +1,14 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
 import SatelliteClient from "./SatelliteClient"
+import { buildPublicMetadata } from "@/lib/seo"
 
-export const metadata: Metadata = {
-  title: "Satellite Farm Intelligence | KisaanBuddy",
-  description: "Live Copernicus Sentinel-2 multispectral NDVI and Sentinel-1 SAR radar monitoring for your farmland.",
-  alternates: {
-    canonical: "/satellite",
-  },
-}
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/satellite",
+  title: "Satellite Farm Intelligence — NDVI & SAR | KisaanBuddy",
+  description:
+    "Live Copernicus Sentinel-2 multispectral NDVI and Sentinel-1 SAR radar moisture monitoring for your farmland on KisaanBuddy.",
+})
 
 export default function SatellitePage() {
   return (

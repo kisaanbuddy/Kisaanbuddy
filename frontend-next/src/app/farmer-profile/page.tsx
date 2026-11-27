@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { FarmerProfileClient } from "./FarmerProfileClient";
+import { buildNoIndexMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildNoIndexMetadata({
+  path: "/farmer-profile",
   title: "Farmer Profile & Agricultural History | KisaanBuddy",
   description:
     "Permanent digital farmer profile with land holdings, crop varieties, soil health test records, and context-aware AI recommendations.",
-};
+});
 
 export default function FarmerProfilePage() {
   return (

@@ -2,37 +2,14 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import CropPredictorClient from './CropPredictorClient';
 import { Sprout, BrainCircuit, Droplets, Thermometer, ShieldCheck } from 'lucide-react';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'AI Crop Predictor & Soil Suitability Recommendation | फसल चयन | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/crop-predictor',
+  title: 'AI Crop Predictor & Soil Suitability | फसल चयन | KisaanBuddy',
   description:
-    'Use scientific machine learning to predict the most profitable crops for your field. Analyze Soil Health Card N-P-K nutrients, soil pH, temperature, and rainfall thresholds for maximum crop yield.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/crop-predictor',
-  },
-  openGraph: {
-    title: 'AI Crop Predictor & Soil Suitability Recommendation | KisaanBuddy',
-    description:
-      'Input Nitrogen, Phosphorus, Potassium, temperature, humidity, pH, and rainfall to let AI models predict the best crop for your farmland.',
-    url: 'https://www.kisaanbuddy.com/crop-predictor',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy AI Crop Predictor',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'AI Crop Predictor & Soil Suitability Recommendation | KisaanBuddy',
-    description:
-      'Input Nitrogen, Phosphorus, Potassium, temperature, humidity, pH, and rainfall to let AI models predict the best crop for your farmland.',
-    images: ['/logo.png'],
-  },
-};
+    'Predict suitable crops for your field using Soil Health Card N-P-K, pH, temperature, and rainfall data with KisaanBuddy scientific crop intelligence.',
+});
 
 export default function CropPredictorPage() {
   const webAppSchema = {

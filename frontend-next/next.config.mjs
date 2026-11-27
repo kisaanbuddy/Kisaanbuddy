@@ -34,6 +34,26 @@ const nextConfig = {
         destination: 'https://www.kisaanbuddy.com/:path*',
         permanent: true,
       },
+      {
+        source: '/chat',
+        destination: '/chatbot',
+        permanent: true,
+      },
+      {
+        source: '/chat/:path*',
+        destination: '/chatbot',
+        permanent: true,
+      },
+      {
+        source: '/crop-doctor',
+        destination: '/disease',
+        permanent: true,
+      },
+      {
+        source: '/iot',
+        destination: '/soil-monitor',
+        permanent: true,
+      },
     ];
   },
   async rewrites() {

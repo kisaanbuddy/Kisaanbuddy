@@ -1,19 +1,13 @@
 import type { Metadata } from "next"
 import ImpactClient from "./ImpactClient"
+import { buildPublicMetadata } from "@/lib/seo"
 
-export const metadata: Metadata = {
-  title: "Impact & Investor Dashboard | KisaanBuddy",
-  description: "Explore the growth metrics, agritech roadmap, and agricultural impact of KisaanBuddy V2, serving over 100,000+ farmers across India.",
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/impact',
-  },
-  openGraph: {
-    title: "Impact & Investor Dashboard | KisaanBuddy",
-    description: "Explore the growth metrics, agritech roadmap, and agricultural impact of KisaanBuddy V2, serving over 100,000+ farmers across India.",
-    url: 'https://www.kisaanbuddy.com/impact',
-    type: "website",
-  },
-}
+export const metadata: Metadata = buildPublicMetadata({
+  path: "/impact",
+  title: "Verified Impact & Data Provenance | KisaanBuddy",
+  description:
+    "Explore KisaanBuddy verified agricultural platform metrics, CFMTTI machinery testing catalog, AgriLabour registry, and Reality-First roadmap.",
+})
 
 export default function ImpactPage() {
   return <ImpactClient />

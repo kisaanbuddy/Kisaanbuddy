@@ -1,21 +1,16 @@
 import type { Metadata } from 'next';
 import { WorldClassHomePage } from '@/components/home/WorldClassHomePage';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'KisaanBuddy — Your Farm. Your Decisions. Smarter with AI | Indian Agriculture Platform',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/',
+  title: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
   description:
-    'From crop health diagnosis and weather intelligence to live mandi rates and agricultural services, KisaanBuddy helps Indian farmers make smarter farming decisions.',
-  alternates: {
-    canonical: '/',
-  },
-  openGraph: {
-    title: 'KisaanBuddy — Your Farm. Your Decisions. Smarter with AI',
-    description:
-      'From crop health diagnosis and weather intelligence to live mandi rates and agricultural services, KisaanBuddy helps Indian farmers make smarter farming decisions.',
-    url: '/',
-    type: 'website',
-  },
-};
+    'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers on KisaanBuddy.',
+  ogTitle: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
+  ogDescription:
+    'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers.',
+});
 
 export default function LandingPage() {
   return <WorldClassHomePage />;

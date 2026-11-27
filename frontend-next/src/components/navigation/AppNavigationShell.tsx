@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import { usePathname } from "next/navigation";
 import { Header } from "@/components/Header";
 import { MobileAppHeader } from "@/components/mobile/MobileAppHeader";
@@ -43,5 +43,16 @@ export function AppNavigationShell() {
   }
 
   // 3. All other internal pages: Clean, compact, module-specific contextual header
-  return <CompactInternalHeader />;
+  return (
+    <Suspense
+      fallback={
+        <header
+          className="sticky top-0 z-40 w-full h-14 sm:h-16 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-2xs"
+          aria-label="Loading navigation"
+        />
+      }
+    >
+      <CompactInternalHeader />
+    </Suspense>
+  );
 }

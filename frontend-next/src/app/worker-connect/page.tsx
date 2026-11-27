@@ -2,37 +2,14 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import WorkerConnectClient from './WorkerConnectClient';
 import { Users, Briefcase, ShieldCheck, IndianRupee, HeartHandshake, CheckCircle2 } from 'lucide-react';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'AgriLabour — Hire Agricultural Labourers & Farm Workers | कृषि मजदूर | KisaanBuddy',
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/worker-connect',
+  title: 'AgriLabour — Farm Workers & Labour | कृषि मजदूर | KisaanBuddy',
   description:
-    'Find and hire genuine agricultural workers, harvesting gangs, and tractor operators near you, or post farm job openings on KisaanBuddy with zero agent commission.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/worker-connect',
-  },
-  openGraph: {
-    title: 'AgriLabour — Hire Agricultural Labourers & Farm Workers | कृषि मजदूर | KisaanBuddy',
-    description:
-      'Connect local farm owners with skilled agricultural labor. Find harvesting crews, tractor drivers, and daily farm jobs with official wage benchmarks.',
-    url: 'https://www.kisaanbuddy.com/worker-connect',
-    type: 'website',
-    images: [
-      {
-        url: '/logo.png',
-        width: 1200,
-        height: 630,
-        alt: 'KisaanBuddy AgriLabour Worker Connect',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'AgriLabour — Hire Agricultural Labourers & Farm Workers | KisaanBuddy',
-    description:
-      'Connect local farm owners with skilled agricultural labor. Find harvesting crews, tractor drivers, and daily farm jobs with official wage benchmarks.',
-    images: ['/logo.png'],
-  },
-};
+    'Hire agricultural workers, harvesting teams, and tractor operators near you or post farm jobs directly on KisaanBuddy AgriLabour with zero commission.',
+});
 
 export default function WorkerConnectPage() {
   const webAppSchema = {

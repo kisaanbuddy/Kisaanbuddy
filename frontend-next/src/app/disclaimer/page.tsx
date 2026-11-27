@@ -1,19 +1,13 @@
 import type { Metadata } from 'next';
 import { DisclaimerClient } from './DisclaimerClient';
+import { buildPublicMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Legal & Agricultural Disclaimer | KisaanBuddy — Real Agricultural Intelligence',
-  description: 'Advisory and legal disclaimer for KisaanBuddy. Review guidance regarding AI crop leaf disease diagnosis, live mandi rates, weather data, and the non-governmental status of our platform.',
-  alternates: {
-    canonical: 'https://www.kisaanbuddy.com/disclaimer',
-  },
-  openGraph: {
-    title: 'Legal & Agricultural Disclaimer | KisaanBuddy',
-    description: 'Advisory scope and legal limits of AI crop recommendations, mandi prices, and weather data on KisaanBuddy.',
-    url: 'https://www.kisaanbuddy.com/disclaimer',
-    type: 'website',
-  },
-};
+export const metadata: Metadata = buildPublicMetadata({
+  path: '/disclaimer',
+  title: 'Legal & Agricultural Disclaimer | KisaanBuddy',
+  description:
+    'Review KisaanBuddy agricultural and legal disclaimer for AI crop diagnosis, mandi rates, weather advisories, and independent non-governmental status.',
+});
 
 export default function DisclaimerPage() {
   return <DisclaimerClient />;

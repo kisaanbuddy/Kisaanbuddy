@@ -284,7 +284,7 @@ export interface LanguageContextType {
 }
 
 const LanguageContext = createContext<LanguageContextType>({
-  lang: "hi",
+  lang: "en",
   setLang: () => {},
   t: (key) => key,
   isReady: false,
@@ -298,7 +298,7 @@ const LanguageContext = createContext<LanguageContextType>({
 })
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("hi")
+  const [lang, setLangState] = useState<Lang>("en")
   const [translations, setTranslations] = useState<any>(en)
   const [isReady, setIsReady] = useState<boolean>(false)
   const [isLanguageSelected, setIsLanguageSelected] = useState<boolean>(false)
