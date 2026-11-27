@@ -14,7 +14,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from db.models import DiseaseDetection, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
+from db.models import DiseaseDetection, WhatsAppInboxJob, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
 from db.session import SessionLocal, engine, Base
 from services.whatsapp.crop_doctor_handler import process_crop_doctor_image
 from services.whatsapp.security import (
@@ -31,6 +31,8 @@ class TestWhatsAppEndToEndJourneys(unittest.IsolatedAsyncioTestCase):
         if engine:
             Base.metadata.create_all(bind=engine)
         self.db = SessionLocal()
+        self.db.query(DiseaseDetection).delete()
+        self.db.query(WhatsAppInboxJob).delete()
         # Returning-user journeys require durable subscriber records, not cache-only state.
         for i in range(2, 9):
             phone = f"+91910000000{i}"
@@ -39,7 +41,11 @@ class TestWhatsAppEndToEndJourneys(unittest.IsolatedAsyncioTestCase):
         self.db.commit()
 
     async def asyncTearDown(self):
-        self.db.close()
+        if self.db:
+            self.db.query(WhatsAppInboxJob).delete()
+            self.db.query(DiseaseDetection).delete()
+            self.db.commit()
+            self.db.close()
 
     def _generate_synthetic_crop_image(self) -> bytes:
         """Creates a valid synthetic 224x224 RGB image for inference testing."""

@@ -42,7 +42,7 @@ if BASE_DIR not in sys.path:
 from alembic.config import Config
 from alembic import command
 from core.config import settings
-from db.models import DiseaseDetection, MarketPriceRecord, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
+from db.models import DiseaseDetection, MarketPriceRecord, WhatsAppInboxJob, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
 from db.session import Base, SessionLocal, engine
 from services.whatsapp.client import resolve_whatsapp_credentials, WhatsAppRoutingError
 from services.whatsapp.promotions import (
@@ -67,6 +67,8 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
         self.db: Session = SessionLocal()
         self.test_phones = [f"+9198000000{i:02d}" for i in range(1, 25)]
         # Clean up any state or records for these test phone numbers
+        self.db.query(DiseaseDetection).delete()
+        self.db.query(WhatsAppInboxJob).delete()
         for p in self.test_phones:
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == p).delete()
             self.db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == p).delete()
@@ -76,7 +78,11 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
             await state_manager.clear_state(p, db=self.db)
 
     async def asyncTearDown(self):
-        self.db.close()
+        if self.db:
+            self.db.query(WhatsAppInboxJob).delete()
+            self.db.query(DiseaseDetection).delete()
+            self.db.commit()
+            self.db.close()
 
     def _generate_synthetic_leaf(self) -> bytes:
         img = Image.new("RGB", (224, 224), color=(46, 139, 87))

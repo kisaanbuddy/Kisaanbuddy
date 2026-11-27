@@ -27,7 +27,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from core.config import settings
-from db.models import DiseaseDetection, MarketPriceRecord, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
+from db.models import DiseaseDetection, MarketPriceRecord, WhatsAppInboxJob, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
 from db.session import Base, SessionLocal, engine
 from main import app
 from services.whatsapp.client import resolve_whatsapp_credentials, WhatsAppRoutingError
@@ -287,6 +287,7 @@ class TestWhatsAppProductionReliabilityFlows(unittest.IsolatedAsyncioTestCase):
             Base.metadata.create_all(bind=engine)
         self.db: Session = SessionLocal()
         self.test_phones = [f"+9198111111{i:02d}" for i in range(1, 15)]
+        self.db.query(WhatsAppInboxJob).delete()
         for p in self.test_phones:
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == p).delete()
             self.db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == p).delete()
@@ -297,6 +298,7 @@ class TestWhatsAppProductionReliabilityFlows(unittest.IsolatedAsyncioTestCase):
             await state_manager.clear_state(p, db=self.db)
 
     async def asyncTearDown(self):
+        self.db.query(WhatsAppInboxJob).delete()
         for p in self.test_phones:
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == p).delete()
             self.db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == p).delete()
@@ -592,6 +594,7 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
     def _clean_db(self):
         state_manager.clear_cache(self.phone)
         if self.db:
+            self.db.query(WhatsAppInboxJob).delete()
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == self.phone).delete()
             self.db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == self.phone).delete()
             self.db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == self.phone).delete()

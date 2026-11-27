@@ -30,7 +30,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from core.config import settings
-from db.models import MarketPriceRecord, User, WhatsAppMessage, WhatsAppUser
+from db.models import MarketPriceRecord, User, WhatsAppInboxJob, WhatsAppMessage, WhatsAppUser
 from db.session import SessionLocal
 from services.marketplace_import.initial_catalog_data import INITIAL_MARKET_PRICES
 from services.weather_service import orchestrator as weather_orchestrator
@@ -210,9 +210,12 @@ class WhatsAppService:
         msg_id = msg.get("id")
         try:
             if msg_id:
-                existing = db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                existing = (
+                    db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                    or db.query(WhatsAppInboxJob.id).filter(WhatsAppInboxJob.message_id == msg_id).first()
+                )
                 if existing:
-                    log.info("DB dedup check: message_id %s already exists in whatsapp_messages", msg_id)
+                    log.info("DB dedup check: message_id %s already exists in whatsapp_messages or inbox", msg_id)
                     return InboundRecordResult.DUPLICATE
 
             norm = normalize_incoming_message(msg)
@@ -246,7 +249,6 @@ class WhatsAppService:
             )
             db.add(inbound_audit)
             if queue_payload is not None:
-                from db.models import WhatsAppInboxJob
                 db.add(WhatsAppInboxJob(
                     message_id=norm.message_id, phone_number=phone_number,
                     payload_json=json.dumps(queue_payload, ensure_ascii=False), status="pending",
@@ -255,7 +257,10 @@ class WhatsAppService:
             return InboundRecordResult.RECORDED
         except IntegrityError:
             db.rollback()
-            if msg_id and db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first():
+            if msg_id and (
+                db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                or db.query(WhatsAppInboxJob.id).filter(WhatsAppInboxJob.message_id == msg_id).first()
+            ):
                 return InboundRecordResult.DUPLICATE
             # A concurrent subscriber insert is not proof this message was saved.
             return InboundRecordResult.FAILED
