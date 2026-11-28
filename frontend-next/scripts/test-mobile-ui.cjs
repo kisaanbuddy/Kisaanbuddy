@@ -17,7 +17,7 @@ function load(file,deps={}) {
 const dictionary=load('src/lib/mobile-nav-i18n.ts');
 const Link=({href,children,...props})=>React.createElement('a',{href,...props},children);
 for(const lang of ['hi','en','kn']) {
-  const deps={ 'next/link':Link,'@/lib/language':{useLanguage:()=>({lang,openLanguageModal(){}}),LANG_NAMES:{hi:'हिन्दी',en:'English',kn:'ಕನ್ನಡ'}},'@/lib/mobile-nav-i18n':dictionary,'@/lib/auth':{useAuth:()=>({user:null})},'next/navigation':{usePathname:()=>'/weather'},'@/components/assistant/VoiceAssistantModal':{openVoiceAssistant(){}}};
+  const deps={ 'next/link':Link,'@/lib/language':{useLanguage:()=>({lang,openLanguageModal(){}}),LANG_NAMES:{hi:'हिन्दी',en:'English',kn:'ಕನ್ನಡ'}},'@/lib/mobile-nav-i18n':dictionary,'@/lib/auth':{useAuth:()=>({user:null})},'next/navigation':{usePathname:()=>'/disease'},'@/components/assistant/VoiceAssistantModal':{openVoiceAssistant(){}}};
   test(`Service directory has valid routes and no duplicate links (${lang})`,()=>{
     const {MobileServiceDirectory}=load('src/components/mobile/MobileServiceDirectory.tsx',deps);
     const html=renderToStaticMarkup(React.createElement(MobileServiceDirectory));
@@ -46,18 +46,37 @@ test('Every mobile CSS declaration is scoped below the tablet breakpoint',()=>{
  css.walkDecls(decl=>{let parent=decl.parent;let mobile=false;while(parent){if(parent.type==='atrule' && parent.name==='media' && parent.params==='(max-width: 767px)') mobile=true;parent=parent.parent;}assert.ok(mobile,decl.toString());});
 });
 
+const servicePhotos = load('src/lib/service-photos.ts');
 const welcome = load('src/components/mobile/MobileWelcome.tsx', {
+ '@/lib/service-photos':servicePhotos,
  'next/link':Link,
  'next/navigation':{usePathname:()=> '/'},
  '@/lib/language':{},
  '@/lib/mobile-nav-i18n':dictionary,
  '@/components/announcement/AnnouncementPopup':{AnnouncementPopup:()=>null},
- './MobileServiceDirectory':{MOBILE_SERVICES:[]},
+ './MobileServiceDirectory':load('src/components/mobile/MobileServiceDirectory.tsx', {'next/link':Link,'@/lib/language':{},'@/lib/mobile-nav-i18n':dictionary}),
 });
-const eligible={mobile:true,ready:true,languageSelected:true,languageOpen:false,seen:false,pathname:'/'};
-test('Welcome opens for a ready mobile visitor',()=>assert.equal(welcome.shouldShowMobileWelcome(eligible),true));
-for(const state of [{mobile:false},{ready:false},{languageSelected:false},{languageOpen:true},{seen:true},{pathname:'/admin'},{pathname:'/login'}])
- test('Welcome respects readiness, dismissal and desktop boundary '+JSON.stringify(state),()=>assert.equal(welcome.shouldShowMobileWelcome({...eligible,...state}),false));
+const eligible={ready:true,languageSelected:true,languageOpen:false,seen:false,pathname:'/'};
+test('Welcome opens for a ready visitor',()=>assert.equal(welcome.shouldShowWelcome(eligible),true));
+for(const state of [{ready:false},{languageSelected:false},{languageOpen:true},{seen:true},{pathname:'/admin'},{pathname:'/login'}])
+ test('Welcome respects readiness, dismissal and route restrictions '+JSON.stringify(state),()=>assert.equal(welcome.shouldShowWelcome({...eligible,...state}),false));
 test('Welcome includes farming, AgriLabour, equipment and schemes',()=>{
- for(const key of ['cropDoctor','cropRec','workers','marketplace','schemes','weather','mandi','chatbot','soilHealth','khetDiary']) assert.ok(welcome.WELCOME_SERVICE_KEYS.includes(key));
+ for(const key of ['cropDoctor','cropRec','workers','marketplace','schemes','mandi','chatbot','soilHealth','khetDiary']) assert.ok(welcome.WELCOME_SERVICE_KEYS.includes(key));
+});
+
+test('Every welcome service has a real unique destination',()=>{
+ const routes=welcome.WELCOME_SERVICES.map(service=>service.href);
+ assert.equal(routes.length,new Set(routes).size);
+ for(const route of routes) assert.ok(fs.existsSync(path.join(root,'src/app',route,'page.tsx')),route);
+ assert.ok(routes.includes('/crops') && routes.includes('/worker-connect') && routes.includes('/satellite'));
+});
+
+test('Laptop styles are limited to the welcome dialog and support reduced motion',()=>{
+ const css=require('postcss').parse(fs.readFileSync(path.join(root,'src/app/welcome-desktop.css'),'utf8'));
+ let reduced=false;
+ css.walkAtRules('media',rule=>{ if(rule.params==='(prefers-reduced-motion: reduce)') reduced=true; });
+ css.walkRules(rule=>{ if(rule.parent.type==='atrule' && rule.parent.name==='keyframes') return;
+   for(const selector of rule.selector.split(',')) assert.match(selector.trim(),/^\.kb-(welcome|all-services)/);
+ });
+ assert.ok(reduced);
 });
