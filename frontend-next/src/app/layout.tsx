@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Suspense } from 'react';
 import './globals.css';
 import './mobile-clean.css';
+import './welcome-desktop.css';
 import { MobileLayoutState } from '@/components/mobile/MobileLayoutState';
 import { Providers } from '@/components/Providers';
 import { Footer } from '@/components/Footer';
