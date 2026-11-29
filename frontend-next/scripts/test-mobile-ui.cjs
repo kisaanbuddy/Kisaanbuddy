@@ -60,15 +60,15 @@ const eligible={ready:true,languageSelected:true,languageOpen:false,seen:false,p
 test('Welcome opens for a ready visitor',()=>assert.equal(welcome.shouldShowWelcome(eligible),true));
 for(const state of [{ready:false},{languageSelected:false},{languageOpen:true},{seen:true},{pathname:'/admin'},{pathname:'/login'}])
  test('Welcome respects readiness, dismissal and route restrictions '+JSON.stringify(state),()=>assert.equal(welcome.shouldShowWelcome({...eligible,...state}),false));
-test('Welcome includes farming, AgriLabour, equipment and schemes',()=>{
- for(const key of ['cropDoctor','cropRec','workers','marketplace','schemes','mandi','chatbot','soilHealth','khetDiary']) assert.ok(welcome.WELCOME_SERVICE_KEYS.includes(key));
+test('Welcome focuses on the three requested services',()=>{
+ assert.deepEqual(Array.from(welcome.WELCOME_SERVICE_KEYS), ['mandi','workers','marketplace']);
 });
 
 test('Every welcome service has a real unique destination',()=>{
  const routes=welcome.WELCOME_SERVICES.map(service=>service.href);
  assert.equal(routes.length,new Set(routes).size);
  for(const route of routes) assert.ok(fs.existsSync(path.join(root,'src/app',route,'page.tsx')),route);
- assert.ok(routes.includes('/crops') && routes.includes('/worker-connect') && routes.includes('/satellite'));
+ assert.ok(routes.includes('/mandi') && routes.includes('/worker-connect') && routes.includes('/marketplace'));
 });
 
 test('Laptop styles are limited to the welcome dialog and support reduced motion',()=>{
