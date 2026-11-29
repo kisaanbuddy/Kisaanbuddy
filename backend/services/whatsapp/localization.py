@@ -565,9 +565,9 @@ MENU_ITEMS = [
         "id": "menu_marketplace",
         "num": "2",
         "title": {
-            "en": "2. Buy Agricultural Products",
+            "en": "2. Buy Agri Products",
             "hi": "2. कृषि उत्पाद खरीदें",
-            "kn": "2. ಕೃಷಿ ಉತ್ಪನ್ನಗಳನ್ನು ಖರೀದಿಸಿ",
+            "kn": "2. ಕೃಷಿ ಉತ್ಪನ್ನ ಖರೀದಿ",
         },
         "desc": {
             "en": "Search verified pumps, seeds, fertilizers & tools",
@@ -580,8 +580,8 @@ MENU_ITEMS = [
         "num": "3",
         "title": {
             "en": "3. Rent Farm Equipment",
-            "hi": "3. कृषि यंत्र किराए पर लें",
-            "kn": "3. ಕೃಷಿ ಯಂತ್ರೋಪಕರಣ ಬಾಡಿಗೆ",
+            "hi": "3. कृषि यंत्र किराया",
+            "kn": "3. ಕೃಷಿ ಯಂತ್ರ ಬಾಡಿಗೆ",
         },
         "desc": {
             "en": "Find tractors, harvesters & implements nearby",
@@ -593,7 +593,7 @@ MENU_ITEMS = [
         "id": "menu_crop_doctor",
         "num": "4",
         "title": {
-            "en": "4. Crop Disease Detection",
+            "en": "4. Crop Doctor",
             "hi": "4. फसल रोग पहचान",
             "kn": "4. ಬೆಳೆ ರೋಗ ಪತ್ತೆ",
         },

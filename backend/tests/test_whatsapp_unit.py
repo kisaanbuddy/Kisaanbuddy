@@ -154,7 +154,7 @@ class TestWhatsAppLocalization(unittest.TestCase):
             menu = build_text_menu(lang)
             self.assertTrue(len(menu) > 50)
             self.assertIn("1.", menu)
-            self.assertIn("7.", menu)
+            self.assertIn("6.", menu)
 
 
 class TestWhatsAppPricing(unittest.TestCase):

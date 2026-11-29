@@ -48,45 +48,45 @@ class TestWhatsAppNormalization(unittest.TestCase):
     """Test input normalization across text, interactive list, buttons, and Indic numerals."""
 
     def test_ascii_numerals_and_text(self):
-        # Bare digit
+        # Bare digit 4 -> crop_doctor
         msg1 = normalize_incoming_message({"type": "text", "text": {"body": "4"}})
-        self.assertEqual(msg1.menu_choice, "mandi")
+        self.assertEqual(msg1.menu_choice, "crop_doctor")
 
         # Leading digit with label
-        msg2 = normalize_incoming_message({"type": "text", "text": {"body": "4. Mandi Prices"}})
-        self.assertEqual(msg2.menu_choice, "mandi")
+        msg2 = normalize_incoming_message({"type": "text", "text": {"body": "4. Crop Disease Detection"}})
+        self.assertEqual(msg2.menu_choice, "crop_doctor")
 
         # Digit with emojis and trailing spaces
-        msg3 = normalize_incoming_message({"type": "text", "text": {"body": " 1. Crop Doctor 🌿 "}})
-        self.assertEqual(msg3.menu_choice, "crop_doctor")
+        msg3 = normalize_incoming_message({"type": "text", "text": {"body": " 1. AI Farming Assistant 🌾 "}})
+        self.assertEqual(msg3.menu_choice, "guidance")
 
         # Punctuation variants
-        msg4 = normalize_incoming_message({"type": "text", "text": {"body": "3) Weather Forecast"}})
-        self.assertEqual(msg4.menu_choice, "weather")
+        msg4 = normalize_incoming_message({"type": "text", "text": {"body": "3) Rent Farm Equipment"}})
+        self.assertEqual(msg4.menu_choice, "rental")
 
-        msg5 = normalize_incoming_message({"type": "text", "text": {"body": "(2) Ask Agri Question"}})
-        self.assertEqual(msg5.menu_choice, "guidance")
+        msg5 = normalize_incoming_message({"type": "text", "text": {"body": "(2) Buy Agricultural Products"}})
+        self.assertEqual(msg5.menu_choice, "marketplace")
 
     def test_indic_numerals_hindi_kannada(self):
-        # Hindi Devanagari numerals १-७
-        msg_hi_1 = normalize_incoming_message({"type": "text", "text": {"body": "१. फसल डॉक्टर"}})
-        self.assertEqual(msg_hi_1.menu_choice, "crop_doctor")
+        # Hindi Devanagari numerals १-६
+        msg_hi_1 = normalize_incoming_message({"type": "text", "text": {"body": "१. AI कृषि सहायक"}})
+        self.assertEqual(msg_hi_1.menu_choice, "guidance")
 
-        msg_hi_4 = normalize_incoming_message({"type": "text", "text": {"body": "४. मंडी भाव"}})
-        self.assertEqual(msg_hi_4.menu_choice, "mandi")
+        msg_hi_4 = normalize_incoming_message({"type": "text", "text": {"body": "४. फसल रोग पहचान"}})
+        self.assertEqual(msg_hi_4.menu_choice, "crop_doctor")
 
         msg_hi_bare = normalize_incoming_message({"type": "text", "text": {"body": "५"}})
-        self.assertEqual(msg_hi_bare.menu_choice, "schemes")
+        self.assertEqual(msg_hi_bare.menu_choice, "bookings")
 
-        # Kannada numerals ೧-೭
-        msg_kn_1 = normalize_incoming_message({"type": "text", "text": {"body": "೧. ಬೆಳೆ ವೈದ್ಯ"}})
-        self.assertEqual(msg_kn_1.menu_choice, "crop_doctor")
+        # Kannada numerals ೧-೬
+        msg_kn_1 = normalize_incoming_message({"type": "text", "text": {"body": "೧. AI ಕೃಷಿ ಸಹಾಯಕ"}})
+        self.assertEqual(msg_kn_1.menu_choice, "guidance")
 
-        msg_kn_4 = normalize_incoming_message({"type": "text", "text": {"body": "೪. ಮಾರುಕಟ್ಟೆ ಬೆಲೆ"}})
-        self.assertEqual(msg_kn_4.menu_choice, "mandi")
+        msg_kn_4 = normalize_incoming_message({"type": "text", "text": {"body": "೪. ಬೆಳೆ ರೋಗ ಪತ್ತೆ"}})
+        self.assertEqual(msg_kn_4.menu_choice, "crop_doctor")
 
         msg_kn_bare = normalize_incoming_message({"type": "text", "text": {"body": "೩"}})
-        self.assertEqual(msg_kn_bare.menu_choice, "weather")
+        self.assertEqual(msg_kn_bare.menu_choice, "rental")
 
     def test_interactive_list_reply(self):
         # Canonical ID in list_reply
@@ -180,7 +180,7 @@ class TestMetaLimitsCompliance(unittest.TestCase):
 
     def test_menu_row_titles_within_24_chars(self):
         for lang in ("en", "hi", "kn"):
-            self.assertEqual(len(MENU_ITEMS), 7, "Menu items must have exactly 7 options")
+            self.assertEqual(len(MENU_ITEMS), 6, "Menu items must have exactly 6 options")
             for item in MENU_ITEMS:
                 title = item["title"].get(lang, item["title"]["en"])
                 self.assertLessEqual(
@@ -363,11 +363,11 @@ class TestWhatsAppProductionReliabilityFlows(unittest.IsolatedAsyncioTestCase):
         self.db.add(user)
         self.db.commit()
 
-        # Farmer sends "4. Mandi Prices"
+        # Farmer sends "Mandi Prices"
         payload = self._build_webhook_payload(
             phone_number=phone,
             phone_number_id=phone_id,
-            message_obj={"type": "text", "text": {"body": "4. Mandi Prices"}},
+            message_obj={"type": "text", "text": {"body": "Mandi Prices"}},
             wamid=f"wamid.mandi_{int(time.time()*1000)}",
         )
 
@@ -388,7 +388,7 @@ class TestWhatsAppProductionReliabilityFlows(unittest.IsolatedAsyncioTestCase):
     @patch("services.whatsapp.service.whatsapp_client.send_text_message", new_callable=AsyncMock)
     @patch("services.whatsapp.service.whatsapp_client.send_interactive_list", new_callable=AsyncMock)
     async def test_crop_doctor_full_text_and_indic_numeral(self, mock_list, mock_text):
-        """Verifies '1. Crop Doctor' and Hindi '१. फसल डॉक्टर' transition to image waiting state."""
+        """Verifies '4. Crop Doctor' and Hindi '४. फसल रोग पहचान' transition to image waiting state."""
         mock_list.return_value = {"messages": [{"id": "wamid.test." + __import__("uuid").uuid4().hex}]}
         mock_text.return_value = {"messages": [{"id": "wamid.test." + __import__("uuid").uuid4().hex}]}
         phone = self.test_phones[1]
@@ -403,11 +403,11 @@ class TestWhatsAppProductionReliabilityFlows(unittest.IsolatedAsyncioTestCase):
         self.db.add(user)
         self.db.commit()
 
-        # Farmer sends "१. फसल डॉक्टर" in Hindi
+        # Farmer sends "४. फसल रोग पहचान" in Hindi
         payload = self._build_webhook_payload(
             phone_number=phone,
             phone_number_id=phone_id,
-            message_obj={"type": "text", "text": {"body": "१. फसल डॉक्टर"}},
+            message_obj={"type": "text", "text": {"body": "४. फसल रोग पहचान"}},
             wamid=f"wamid.crop_{int(time.time()*1000)}",
         )
 
@@ -732,19 +732,19 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
 
     @patch("services.whatsapp.service.whatsapp_client.send_text_message", new_callable=AsyncMock)
     def test_option_2_guidance_ordinary_text(self, mock_text):
-        """Option 2 via ordinary text '2. Ask Agri Question'."""
+        """Option 2 via ordinary text '2. Buy Agricultural Products'."""
         mock_text.return_value = {"messages": [{"id": "wamid.test." + __import__("uuid").uuid4().hex}]}
         self._init_user_at_menu()
-        msg_obj = {"type": "text", "text": {"body": "2. Ask Agri Question"}}
+        msg_obj = {"type": "text", "text": {"body": "2. Buy Agricultural Products"}}
         resp = self._send_signed_webhook(msg_obj, wamid=f"wamid.opt2_text_{int(time.time()*1000)}")
         self.assertEqual(resp.status_code, 200)
 
         self.db.close()
         self.db = SessionLocal()
         user_db = self.db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == self.phone).first()
-        self.assertEqual(user_db.current_state, WhatsAppState.AGRICULTURAL_QUESTION.value)
+        self.assertEqual(user_db.current_state, WhatsAppState.MARKETPLACE_SEARCH.value)
         mock_text.assert_called_once()
-        self.assertIn("crop", self._get_sent_body(mock_text).lower())
+        self.assertIn("/marketplace?token=", self._get_sent_body(mock_text).lower())
 
     @patch("services.whatsapp.service.whatsapp_client.send_text_message", new_callable=AsyncMock)
     def test_option_3_weather_ordinary_text_and_link(self, mock_text):
@@ -758,10 +758,10 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
         self.db.close()
         self.db = SessionLocal()
         user_db = self.db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == self.phone).first()
-        self.assertEqual(user_db.current_state, WhatsAppState.WEATHER_WAITING_FOR_LOCATION.value)
+        self.assertEqual(user_db.current_state, WhatsAppState.EQUIPMENT_RENTAL.value)
         mock_text.assert_called_once()
         reply_text = self._get_sent_body(mock_text)
-        self.assertIn("https://www.kisaanbuddy.com/weather?token=", reply_text)
+        self.assertIn("/marketplace?tab=equipment&token=", reply_text)
         self.assertNotIn("localhost", reply_text)
         self.assertNotIn("kisaanbuddy.co/", reply_text)
 
@@ -797,18 +797,15 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
         """Option 5 via ordinary text '5'."""
         mock_text.return_value = {"messages": [{"id": "wamid.test." + __import__("uuid").uuid4().hex}]}
         self._init_user_at_menu()
-        msg_obj = {"type": "text", "text": {"body": "5. Govt Schemes"}}
+        msg_obj = {"type": "text", "text": {"body": "5. My Bookings"}}
         resp = self._send_signed_webhook(msg_obj, wamid=f"wamid.opt5_text_{int(time.time()*1000)}")
         self.assertEqual(resp.status_code, 200)
 
         self.db.close()
         self.db = SessionLocal()
         user_db = self.db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == self.phone).first()
-        self.assertEqual(user_db.current_state, WhatsAppState.AGRICULTURAL_QUESTION.value)
+        self.assertEqual(user_db.current_state, WhatsAppState.MY_BOOKINGS.value)
         mock_text.assert_called_once()
-        reply_text = self._get_sent_body(mock_text)
-        self.assertIn("https://www.kisaanbuddy.com/schemes?token=", reply_text)
-        self.assertNotIn("localhost", reply_text)
 
     @patch("services.whatsapp.service.whatsapp_client.send_text_message", new_callable=AsyncMock)
     def test_option_6_support_ordinary_text(self, mock_text):
@@ -890,7 +887,7 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
         mock_text.return_value = {"messages": [{"id": "wamid.test." + __import__("uuid").uuid4().hex}]}
         self._init_user_at_menu()
         wamid = f"wamid.db_failure_503_{int(time.time()*1000)}"
-        msg_obj = {"type": "text", "text": {"body": "4. Mandi Prices"}}
+        msg_obj = {"type": "text", "text": {"body": "4. Crop Disease Detection"}}
 
         # Inject OperationalError during persistence
         with patch.object(
@@ -912,7 +909,7 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
         self.assertEqual(resp_retry.json().get("count"), 1)
         # Processed exactly once upon retry
         mock_text.assert_called_once()
-        self.assertIn("Mandi", self._get_sent_body(mock_text))
+        self.assertIn("Crop Doctor", self._get_sent_body(mock_text))
 
         # DB has exactly 1 inbound audit record
         db_records = self.db.query(WhatsAppMessage).filter(WhatsAppMessage.message_id == wamid).all()

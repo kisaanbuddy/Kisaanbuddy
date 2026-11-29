@@ -100,8 +100,8 @@ class TestWhatsAppEndToEndJourneys(unittest.IsolatedAsyncioTestCase):
         phone = "+919100000002"
         await state_manager.set_state(phone, WhatsAppState.MAIN_MENU)
 
-        # 1. Farmer selects Crop Doctor ('1')
-        msg1 = {"type": "text", "id": "w_cd_1", "text": {"body": "1"}}
+        # 1. Farmer selects Crop Doctor ('4')
+        msg1 = {"type": "text", "id": "w_cd_1", "text": {"body": "4"}}
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as mock_send, \
              patch("services.whatsapp.client.whatsapp_client.download_media", new_callable=AsyncMock) as mock_download:
             mock_send.return_value = {"messages": [{"id": "wamid.out.cd1"}]}
@@ -129,8 +129,8 @@ class TestWhatsAppEndToEndJourneys(unittest.IsolatedAsyncioTestCase):
         phone = "+919100000003"
         await state_manager.set_state(phone, WhatsAppState.MAIN_MENU)
 
-        # 1. Select Guidance ('2')
-        msg1 = {"type": "text", "id": "w_g1", "text": {"body": "2"}}
+        # 1. Select Guidance ('1')
+        msg1 = {"type": "text", "id": "w_g1", "text": {"body": "1"}}
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as mock_send:
             mock_send.return_value = {"messages": [{"id": "wamid.out.g1"}]}
             await whatsapp_service.process_message_turn(msg1, phone, "Farmer Anita", self.db)
@@ -153,7 +153,7 @@ class TestWhatsAppEndToEndJourneys(unittest.IsolatedAsyncioTestCase):
         phone = "+919100000004"
         await state_manager.set_state(phone, WhatsAppState.MAIN_MENU)
 
-        msg = {"type": "text", "id": "w_m1", "text": {"body": "4"}}
+        msg = {"type": "text", "id": "w_m1", "text": {"body": "mandi"}}
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as mock_send:
             mock_send.return_value = {"messages": [{"id": "wamid.out.m1"}]}
             await whatsapp_service.process_message_turn(msg, phone, "Farmer Dev", self.db)

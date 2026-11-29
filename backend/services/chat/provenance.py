@@ -29,7 +29,10 @@ def read_provenance(document: Path):
             return None
         if data.get('review_status') != 'approved':
             return None
-        if hashlib.sha256(document.read_bytes()).hexdigest() != data['sha256']:
+        raw_bytes = document.read_bytes()
+        digest_raw = hashlib.sha256(raw_bytes).hexdigest()
+        digest_lf = hashlib.sha256(raw_bytes.replace(b'\r\n', b'\n')).hexdigest()
+        if data['sha256'] not in (digest_raw, digest_lf):
             return None
         now = datetime.now(timezone.utc)
         reviewed = datetime.fromisoformat(data['reviewed_at'].replace('Z', '+00:00'))
