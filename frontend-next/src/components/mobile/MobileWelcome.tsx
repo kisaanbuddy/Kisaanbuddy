@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { X, ArrowRight } from "lucide-react";
+import { X, ArrowRight, MessageCircle } from "lucide-react";
+import { getWhatsAppBusinessUrl } from "@/components/announcement/AnnouncementPopup";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "@/lib/language";
 import { MOBILE_SERVICES } from "./MobileServiceDirectory";
@@ -68,6 +69,11 @@ function ServicesWelcome() {
         <span className="kb-welcome-action">{action}<ArrowRight size={17} aria-hidden="true"/></span></span>
       </Link>;
     })}</div>
+    <aside className="kb-welcome-whatsapp" aria-label="KisaanBuddy on WhatsApp">
+      <MessageCircle size={30} aria-hidden="true"/>
+      <div><strong>{hi ? "KisaanBuddy अब WhatsApp पर भी!" : "KisaanBuddy is also on WhatsApp!"}</strong><p>{hi ? "खेती से जुड़ा अपना सवाल WhatsApp पर भेजें।" : "Send your farming questions on WhatsApp."}</p></div>
+      <a href={getWhatsAppBusinessUrl().url} target="_blank" rel="noopener noreferrer">{hi ? "WhatsApp पर बात करें" : "Chat on WhatsApp"}<ArrowRight size={18} aria-hidden="true"/></a>
+    </aside>
     <details className="kb-welcome-credits"><summary>{hi ? "असली तस्वीरें · स्रोत और श्रेय" : "Real photographs · Sources & credits"}</summary>
       <p>{hi ? "तस्वीरें सेवाओं को समझाने के लिए हैं; इनमें दिख रहे लोग या मशीनें उपलब्ध लिस्टिंग नहीं हैं।" : "Photos illustrate services; the people and equipment shown are not available listings."}</p>
       <p>{hi ? "दिखाने के लिए आकार/फ्रेम बदला गया है। स्रोत जाँच: 29 नवंबर 2026।" : "Resized/framed for display. Sources reviewed: 29 November 2026."}</p>

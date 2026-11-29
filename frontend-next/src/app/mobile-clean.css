@@ -75,6 +75,14 @@
   .kb-welcome-dialog .kb-welcome-description { font-size:14px; font-weight:400; line-height:1.6; color:hsl(var(--muted-foreground)); }
   .kb-welcome-dialog .kb-welcome-action { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:8px; color:hsl(var(--primary)); font-size:13px; font-weight:700; }
   .kb-welcome-dialog .kb-welcome-label { display:flex; align-items:center; gap:8px; }
+  .kb-welcome-dialog .kb-welcome-whatsapp { display:flex; align-items:center; gap:14px; margin-top:18px; padding:18px; border:1px solid hsl(var(--primary) / .25); border-radius:18px; background:hsl(var(--primary) / .08); }
+  .kb-welcome-dialog .kb-welcome-whatsapp > svg { color:hsl(var(--primary)); flex-shrink:0; }
+  .kb-welcome-dialog .kb-welcome-whatsapp > div { flex:1; }
+  .kb-welcome-dialog .kb-welcome-whatsapp strong { font-size:16px; line-height:1.5; }
+  .kb-welcome-dialog .kb-welcome-whatsapp p { margin-top:4px; font-size:13px; line-height:1.6; color:hsl(var(--muted-foreground)); }
+  .kb-welcome-dialog .kb-welcome-whatsapp a { display:flex; justify-content:center; align-items:center; gap:8px; min-height:46px; padding:12px 16px; border-radius:12px; background:#166534; color:#fff; font-size:14px; font-weight:700; }
+  .kb-welcome-dialog .kb-welcome-whatsapp { flex-wrap:wrap; }
+  .kb-welcome-dialog .kb-welcome-whatsapp a { width:100%; }
   .kb-welcome-dialog .kb-welcome-credits { margin-top:16px; font-size:12px; line-height:1.6; color:hsl(var(--muted-foreground)); }
   .kb-welcome-dialog .kb-welcome-credits summary { cursor:pointer; min-height:44px; display:flex; align-items:center; text-decoration:underline; }
   .kb-welcome-dialog .kb-welcome-credits p { margin:6px 0; }
