@@ -69,7 +69,7 @@ def _rate_limit(spec: str):
 def get_trusted_hosts() -> set:
     """Derive trusted domain names from allowed origins and configuration."""
     from urllib.parse import urlparse
-    trusted = set()
+    trusted = {host.strip().lower() for host in settings.TRUSTED_API_HOSTS if host.strip()}
     for o in settings.ALLOWED_ORIGINS:
         if o.startswith("http"):
             parsed = urlparse(o)

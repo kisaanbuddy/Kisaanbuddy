@@ -68,6 +68,8 @@ class Settings(BaseSettings):
         "https://krishiai.vercel.app",
         "https://kisaanbuddy.vercel.app",
     ]
+    # API hosts accepted behind the same-origin frontend proxy. These are not CORS origins.
+    TRUSTED_API_HOSTS: List[str] = ["krishiai-api.onrender.com"]
     # Regex pattern for allowed origins — disabled by default in favor of explicit ALLOWED_ORIGINS.
     # Set only when an explicit, verified project-owned deployment pattern is required.
     ALLOWED_ORIGIN_REGEX: Optional[str] = None

@@ -110,7 +110,7 @@ export function Footer() {
             </Link>
 
             <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-400 leading-relaxed max-w-md">
-              KisaanBuddy is an authentic AgriTech workspace and agricultural technology platform purpose-built for Indian farmers—crop disease diagnosis, live mandi rates, equipment rental, and farm advisory backed by verifiable data.
+              KisaanBuddy is an authentic AgriTech workspace and agricultural technology platform purpose-built for Indian farmers—crop disease diagnosis, reported mandi prices, equipment rental, and farm advisory backed by verifiable data.
             </p>
 
             <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed max-w-md">
@@ -131,7 +131,7 @@ export function Footer() {
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/50 hover:bg-emerald-100 transition-colors"
               >
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Live Mandi</span>
+                <span>Digital Mandi</span>
               </Link>
               <Link
                 href="/marketplace"
@@ -178,7 +178,7 @@ export function Footer() {
                 className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
               >
                 <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
-                <span>Live Mandi Prices</span>
+                <span>Reported Mandi Prices</span>
               </Link>
               <Link
                 href="/worker-connect"

@@ -5,16 +5,18 @@ Provides idempotency, duplicate prevention, and detailed execution telemetry.
 """
 
 import logging
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 
-from db.models import MarketPriceRecord, MandiPriceAlert, MandiNotificationLog
+from db.models import MarketPriceRecord, MandiPriceAlert, MandiNotificationLog, User
+from services.mandi_prices import latest_prices, exact_filters, india_today
 from services.notification_service import (
     send_whatsapp_alert,
     send_sms_alert,
     mask_phone_number,
+    normalize_indian_mobile,
 )
 
 log = logging.getLogger("krishiai.mandi_alert_worker")
@@ -52,18 +54,14 @@ async def run_price_monitoring_cycle(db: Session) -> Dict[str, Any]:
         stats["alerts_evaluated"] += 1
         try:
             alert.last_checked_at = datetime.utcnow()
-
-            # Query latest authentic price observation
-            query = db.query(MarketPriceRecord).filter(
-                MarketPriceRecord.commodity.ilike(f"%{alert.commodity.strip()}%")
-            )
-
-            if alert.state and alert.state.lower() != "all":
-                query = query.filter(MarketPriceRecord.state.ilike(f"%{alert.state.strip()}%"))
-
-            if alert.market_center and alert.market_center.lower() != "all":
-                query = query.filter(MarketPriceRecord.market_center.ilike(f"%{alert.market_center.strip()}%"))
-
+            owner = db.get(User, alert.user_id) if alert.user_id else None
+            if not owner or not owner.is_active or not alert.variety:
+                continue
+            if normalize_indian_mobile(owner.phone_number or "") != normalize_indian_mobile(alert.phone_number):
+                continue
+            query = exact_filters(latest_prices(db), commodity=alert.commodity, variety=alert.variety,
+                                  state=alert.state, district=alert.district, market_center=alert.market_center)
+            query = query.filter(MarketPriceRecord.arrival_date >= india_today() - timedelta(days=2))
             latest_obs = query.order_by(desc(MarketPriceRecord.arrival_date)).first()
 
             if not latest_obs:
@@ -79,7 +77,7 @@ async def run_price_monitoring_cycle(db: Session) -> Dict[str, Any]:
                 condition_met = True
             elif alert.condition == "below" and modal <= target:
                 condition_met = True
-            elif alert.condition == "exact" and abs(modal - target) <= (target * 0.02):
+            elif alert.condition == "exact" and round(modal, 2) == round(target, 2):
                 condition_met = True
 
             if not condition_met:

@@ -16,6 +16,9 @@ except ImportError:
     relationship = lambda *a, **k: None  # type: ignore
 
 from db.session import Base
+# Register private Mandi tables in the same metadata for startup and migrations.
+if Column is not None:
+    from db.mandi_preferences import MandiWatch, MandiInboxNotification, MandiNotificationPreference
 
 
 if Column is not None:

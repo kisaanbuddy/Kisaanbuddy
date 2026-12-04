@@ -15,8 +15,8 @@ This document records the provenance, authorship, licensing, and intended applic
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `public/images/hero/hero-indian-farmer.jpg` | Homepage Hero (`/`) | Authentic Indian farmer in green agricultural field | [Wikimedia Commons: Indian Farmer 2](https://commons.wikimedia.org/wiki/File:Indian_Farmer_2.jpg) | Pradeep717 | CC BY-SA 4.0 |
 | `public/images/farmers/farmer-field-tending.jpg` | Farmer Profile (`/profile`) & Decision Flow | Indian farmer spreading fertilizer over crop | [Wikimedia Commons: Farmer spreading fertilizer](https://commons.wikimedia.org/wiki/File:An_Indian_farmer_spreading_fertilizer_over_a_crop.jpg) | Harpreet Singh | CC BY-SA 4.0 |
-| `public/images/crops/punjab-wheat-field.jpg` | Crops Management (`/crops`) & Features | Healthy wheat field in Phagwara, Punjab | [Wikimedia Commons: Wheat field](https://commons.wikimedia.org/wiki/File:Wheat_field_in_Phagwara_Punjab_India.jpg) | Harvinder Chandigarh | CC BY-SA 4.0 |
-| `public/images/crops/indian-paddy-field.jpg` | Crops Management (`/crops`) & Features | Rural paddy fields in India during monsoon season | [Wikimedia Commons: Paddy fields](https://commons.wikimedia.org/wiki/File:Paddy_fields_in_India.jpg) | Bernard Gagnon | CC BY-SA 3.0 |
+| `public/images/crops/punjab-wheat-field.jpg` | Crops Management (`/crops`) & Features | Healthy wheat field in Phagwara, Punjab | [Wikimedia Commons: Wheat field](https://commons.wikimedia.org/wiki/File:Wheat_field_in_Phagwara_Punjab_India.jpg) | Sixtybolts | CC BY-SA 2.0 |
+| `public/images/crops/indian-paddy-field.jpg` | Crops Management (`/crops`) & Features | Rural paddy fields in India during monsoon season | [Wikimedia Commons: Paddy fields](https://commons.wikimedia.org/wiki/File:Paddy_fields_in_India.jpg) | mtkopone (Mikko Koponen) | CC BY 2.0 |
 | `public/images/mandi/grain-market-mandi.jpg` | Mandi Prices (`/mandi`) | Farmer at grain wholesale market beside harvest heaps | [Wikimedia Commons: Grain Market](https://commons.wikimedia.org/wiki/File:An_Indian_Farmer_in_Grain_Markeet.jpg) | Amritpal Singh | CC BY-SA 4.0 |
 | `public/images/marketplace/vegetable-mandi.jpg` | Marketplace (`/marketplace`) | Street-level produce vendor in traditional vegetable mandi | [Wikimedia Commons: Street Vegetable Vendor](https://commons.wikimedia.org/wiki/File:Street_vegetable_vendor_in_India.jpg) | Amanjeev | CC BY-SA 3.0 |
 | `public/images/soil/soil-ph-testing.jpg` | Soil Health (`/soil-health`) | Laboratory and field pH color comparison soil testing | [Wikimedia Commons: CSIRO Testing soil pH](https://commons.wikimedia.org/wiki/File:CSIRO_ScienceImage_1739_Testing_soil_pH.jpg) | CSIRO ScienceImage | CC BY 3.0 |
@@ -28,3 +28,7 @@ This document records the provenance, authorship, licensing, and intended applic
 
 ### Internal Team Portraits
 The team photographs used on the About / Founders page (`public/aditya.png`, `public/utkarsh.png`, `public/yash.png`) are authentic portraits provided directly by the founding team members of KisaanBuddy.
+
+### Digital Mandi crop imagery (3 December 2026)
+
+The crop discovery catalogue uses real crop-identification photographs, not photos of a seller lot or a stated market variety. Eleven additional optimized local WebP photographs are recorded in [the image provenance register](docs/mandi-image-provenance.json), alongside their Commons source pages, creators, licenses and resizing notices. The Mandi catalogue carries these credits for display. Wheat and paddy reuse the existing local photographs; their author/license entries above were corrected against the linked Commons pages on 3 December 2026. This focused check does not recertify unrelated assets in this registry.

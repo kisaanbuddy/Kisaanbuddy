@@ -105,7 +105,6 @@ export function MobileMenuDrawer() {
           title: dict.items.mandi.title,
           desc: dict.items.mandi.desc,
           color: "text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60",
-          badge: "Live APMC",
         },
         {
           href: "/marketplace",

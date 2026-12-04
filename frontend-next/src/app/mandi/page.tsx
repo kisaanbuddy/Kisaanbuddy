@@ -3,14 +3,14 @@ import { Suspense } from 'react';
 import MandiClient from './MandiClient';
 
 export const metadata: Metadata = {
-  title: 'Live Mandi Prices & Market Rates | मंडी भाव',
-  description: 'Track real-time eNAM mandi market rates for crops across India. Get historical price charts, daily trends, and volume indicators.',
+  title: 'Digital Mandi — Reported Market Prices | मंडी भाव',
+  description: 'Explore dated AGMARKNET observations, compare equivalent crop varieties, estimate selling costs and save price alerts.',
   alternates: {
     canonical: 'https://www.kisaanbuddy.com/mandi',
   },
   openGraph: {
-    title: 'Live Mandi Prices & Market Rates | मंडी भाव',
-    description: 'Track real-time eNAM mandi market rates for crops across India. Get historical price charts, daily trends, and volume indicators.',
+    title: 'Digital Mandi — Reported Market Prices | मंडी भाव',
+    description: 'Explore dated AGMARKNET observations, compare equivalent crop varieties, estimate selling costs and save price alerts.',
     url: 'https://www.kisaanbuddy.com/mandi',
     type: 'website',
   },
@@ -20,12 +20,12 @@ export default function MandiPage() {
   const webAppSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "KisaanBuddy Live Mandi Prices Index",
+    "name": "KisaanBuddy Digital Mandi",
     "url": "https://www.kisaanbuddy.com/mandi",
     "applicationCategory": "BusinessApplication",
     "operatingSystem": "All",
     "browserRequirements": "Requires JavaScript. Requires HTML5.",
-    "description": "Live APMC Mandi Market Prices Tracker. Get real-time commodity trading rates, daily models, volumes, and MSP benchmarks across Indian states."
+    "description": "Reported agricultural market observations with source dates, comparisons and farmer-entered selling estimates."
   };
 
   return (

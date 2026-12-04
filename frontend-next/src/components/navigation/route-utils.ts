@@ -87,30 +87,21 @@ export const MODULE_CONFIGS: Record<string, ModuleConfig> = {
   mandi: {
     key: "mandi",
     title: {
-      en: "Mandi Rates",
-      hi: "मंडी भाव",
+      en: "Digital Mandi",
+      hi: "डिजिटल मंडी",
       kn: "ಮಂಡಿ ದರಗಳು",
       ta: "மண்டி விலைகள்",
       te: "మండి ధరలు",
       mr: "मंडी दर",
     },
     subtitle: {
-      en: "Live APMC Prices, Volumes & MSP",
-      hi: "लाइव एपीएमसी भाव, आवक और एमएसपी दरें",
-      kn: "ಲೈವ್ ಮಾರುಕಟ್ಟೆ ದರಗಳು",
+      en: "Reported prices and selling estimates",
+      hi: "दर्ज मंडी भाव और बिक्री का अनुमान",
+      kn: "ವರದಿಯಾದ ಮಾರುಕಟ್ಟೆ ದರಗಳು",
     },
-    badge: "Live eNAM",
     icon: Store,
-    primaryAction: {
-      label: { en: "Post Requirement", hi: "मांग दर्ज करें" },
-      href: "/mandi?tab=sell",
-    },
-    controls: (lang) => [
-      { label: lang === "hi" ? "लाइव भाव" : "Live Prices", href: "/mandi?tab=prices", queryTab: "prices", icon: Store },
-      { label: lang === "hi" ? "खरीदार मांग" : "Buyer Demands", href: "/mandi?tab=buy", queryTab: "buy", icon: Store },
-      { label: lang === "hi" ? "एमएसपी केंद्र" : "MSP Centres", href: "/mandi?tab=gov", queryTab: "gov", icon: Landmark },
-      { label: lang === "hi" ? "भाव अलर्ट" : "Price Alerts", href: "/mandi#target-price-alerts", icon: Store },
-    ],
+    // DigitalMandi owns its working price/comparison/discovery/watchlist tabs.
+    controls: () => [],
   },
   madad: {
     key: "madad",
