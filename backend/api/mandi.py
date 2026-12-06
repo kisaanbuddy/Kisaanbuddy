@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy import desc, asc, or_
 
 from core.config import settings
+from api.auth import get_current_user, require_admin
+from services.mandi_prices import latest_prices, exact_filters, india_today
 from db.session import get_db
 from db.models import (
     MarketPriceRecord,
@@ -38,7 +40,6 @@ from services.notification_service import (
 from services.mandi_alert_worker import run_price_monitoring_cycle
 from fastapi import Request
 from services.marketplace_import.agmarknet_importer import AgmarknetPriceImporter
-from services.marketplace_import.initial_catalog_data import INITIAL_MARKET_PRICES
 
 log = logging.getLogger("krishiai.api.mandi")
 router = APIRouter()
@@ -46,509 +47,10 @@ router = APIRouter()
 DATA_GOV_API_KEY = settings.DATA_GOV_API_KEY or os.getenv("DATA_GOV_API_KEY", "")
 AGMARKNET_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
 
-# Category mapping for AGMARKNET commodities
-CATEGORY_MAP = {
-    "wheat": "Cereals", "rice": "Cereals", "paddy": "Cereals",
-    "maize": "Cereals", "jowar": "Cereals", "bajra": "Cereals", "barley": "Cereals", "ragi": "Cereals",
-    "chana": "Pulses", "gram": "Pulses", "tur": "Pulses", "arhar": "Pulses",
-    "urad": "Pulses", "moong": "Pulses", "masur": "Pulses", "masoor": "Pulses", "peas": "Pulses",
-    "soyabean": "Oilseeds", "soybean": "Oilseeds", "mustard": "Oilseeds", "groundnut": "Oilseeds",
-    "sunflower": "Oilseeds", "sesame": "Oilseeds", "linseed": "Oilseeds", "castor": "Oilseeds",
-    "cotton": "Commercial Crops", "jute": "Commercial Crops", "sugarcane": "Commercial Crops", "tobacco": "Commercial Crops",
-    "onion": "Vegetables", "potato": "Vegetables", "tomato": "Vegetables",
-    "cabbage": "Vegetables", "cauliflower": "Vegetables", "brinjal": "Vegetables",
-    "chilli": "Vegetables", "okra": "Vegetables", "cucumber": "Vegetables",
-    "garlic": "Vegetables", "ginger": "Vegetables", "carrot": "Vegetables",
-    "capsicum": "Vegetables", "spinach": "Vegetables",
-    "mango": "Fruits", "banana": "Fruits", "apple": "Fruits", "grapes": "Fruits",
-    "orange": "Fruits", "papaya": "Fruits", "guava": "Fruits", "pomegranate": "Fruits",
-    "watermelon": "Fruits", "litchi": "Fruits",
-    "turmeric": "Spices", "coriander": "Spices", "cumin": "Spices",
-    "cardamom": "Spices", "pepper": "Spices", "fenugreek": "Spices",
-}
+# Price/read/refresh routes use the authentic-source module.
+from api.mandi_prices import router as price_router
+router.include_router(price_router)
 
-
-def get_category(commodity: str) -> str:
-    name = (commodity or "").lower()
-    for key, cat in CATEGORY_MAP.items():
-        if key in name:
-            return cat
-    return "Other"
-
-
-def get_trend(modal: float, min_p: float, max_p: float) -> tuple[str, float]:
-    mid = (min_p + max_p) / 2
-    if mid <= 0:
-        return "stable", 0.0
-    if modal > mid * 1.02:
-        return "up", round(((modal - mid) / mid) * 100, 1)
-    elif modal < mid * 0.98:
-        return "down", round(((modal - mid) / mid) * 100, 1)
-    return "stable", 0.0
-
-
-def check_stale(arr_date: Optional[date]) -> tuple[bool, Optional[str]]:
-    """Determine whether reported market price data is stale (>48h old)."""
-    if not arr_date:
-        return True, "Reporting date unknown. Verify current mandi rates locally."
-    today = date.today()
-    age_days = (today - arr_date).days
-    if age_days > 2:
-        return True, f"Reported on {arr_date.isoformat()} — Stale reference data ({age_days} days old). Verify locally before trading."
-    return False, None
-
-
-# In-memory short-lived cache for rapid repeated queries
-_cache: dict = {"timestamp": 0, "crops": []}
-
-
-@router.get("/crops")
-def get_mandi_crops(
-    commodity: Optional[str] = Query(default=None, description="Crop / Commodity name"),
-    variety: Optional[str] = Query(default=None),
-    state: Optional[str] = Query(default=None),
-    district: Optional[str] = Query(default=None),
-    market: Optional[str] = Query(default=None),
-    category: Optional[str] = Query(default=None),
-    from_date: Optional[date] = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    to_date: Optional[date] = Query(default=None, description="End date (YYYY-MM-DD)"),
-    min_price: Optional[float] = Query(default=None, ge=0.0),
-    max_price: Optional[float] = Query(default=None, ge=0.0),
-    sort_by: str = Query(default="date", pattern="^(date|price|arrival|name|modal_price)$"),
-    sort_order: str = Query(default="desc", pattern="^(asc|desc)$"),
-    page: int = Query(default=1, ge=1),
-    limit: int = Query(default=50, ge=1, le=200),
-    db: Session = Depends(get_db),
-) -> Any:
-    """Mandi price intelligence endpoint.
-    
-    Reads verified daily APMC observations from AGMARKNET / data.gov.in.
-    Provides multi-field filtering, date ranges, duplicate-free records,
-    stale-data warnings, and visible source attribution.
-    """
-    # Auto-seed if database is completely empty
-    count = db.query(MarketPriceRecord).count()
-    if count == 0:
-        importer = AgmarknetPriceImporter(db)
-        importer.import_benchmarks(INITIAL_MARKET_PRICES)
-
-    query = db.query(MarketPriceRecord)
-
-    if commodity and commodity.lower() != "all":
-        query = query.filter(MarketPriceRecord.commodity.ilike(f"%{commodity.strip()}%"))
-    if variety and variety.lower() != "all":
-        query = query.filter(MarketPriceRecord.variety.ilike(f"%{variety.strip()}%"))
-    if state and state.lower() != "all":
-        query = query.filter(MarketPriceRecord.state.ilike(f"%{state.strip()}%"))
-    if district and district.lower() != "all":
-        query = query.filter(MarketPriceRecord.district.ilike(f"%{district.strip()}%"))
-    if market and market.lower() != "all":
-        query = query.filter(MarketPriceRecord.market_center.ilike(f"%{market.strip()}%"))
-    if from_date:
-        query = query.filter(MarketPriceRecord.arrival_date >= from_date)
-    if to_date:
-        query = query.filter(MarketPriceRecord.arrival_date <= to_date)
-    if min_price is not None:
-        query = query.filter(MarketPriceRecord.modal_price >= min_price)
-    if max_price is not None:
-        query = query.filter(MarketPriceRecord.modal_price <= max_price)
-
-    # Sorting
-    if sort_by in ("price", "modal_price"):
-        sort_col = MarketPriceRecord.modal_price
-    elif sort_by == "arrival":
-        sort_col = MarketPriceRecord.arrival_quantity
-    elif sort_by == "name":
-        sort_col = MarketPriceRecord.commodity
-    else:
-        sort_col = MarketPriceRecord.arrival_date
-
-    if sort_order == "asc":
-        query = query.order_by(sort_col.asc(), MarketPriceRecord.id.asc())
-    else:
-        query = query.order_by(sort_col.desc(), MarketPriceRecord.id.desc())
-
-    total = query.count()
-    records = query.offset((page - 1) * limit).limit(limit).all()
-
-    crops = []
-    seen = set()
-
-    for r in records:
-        cat = get_category(r.commodity)
-        if category and category.lower() != "all" and cat.lower() != category.lower():
-            continue
-
-        dup_key = f"{r.commodity.strip().lower()}_{r.market_center.strip().lower()}_{r.arrival_date}"
-        if dup_key in seen:
-            continue
-        seen.add(dup_key)
-
-        trend, change = get_trend(r.modal_price, r.min_price, r.max_price)
-        is_stale, stale_msg = check_stale(r.arrival_date)
-
-        crops.append({
-            "id": r.id,
-            "name": r.commodity,
-            "variety": r.variety or "FAQ",
-            "price": int(r.modal_price),
-            "unit": "per quintal",
-            "mandi": r.market_center,
-            "state": r.state,
-            "district": r.district,
-            "category": cat,
-            "trend": trend,
-            "change_percent": abs(change),
-            "min_price": int(r.min_price),
-            "max_price": int(r.max_price),
-            "modal_price": int(r.modal_price),
-            "arrival_tonnes": int(r.arrival_quantity or 0),
-            "arrival_date": r.arrival_date.isoformat() if r.arrival_date else None,
-            "source_name": r.source_name,
-            "source_url": r.source_url or "https://agmarknet.gov.in",
-            "retrieved_at": r.data_retrieval_timestamp.isoformat() + "Z" if getattr(r, "data_retrieval_timestamp", None) else None,
-            "is_stale": is_stale,
-            "stale_warning": stale_msg,
-            "data_label": "Official market-price data",
-        })
-
-    return {
-        "crops": crops,
-        "total": total,
-        "page": page,
-        "limit": limit,
-        "source": "AGMARKNET / Directorate of Marketing & Inspection (data.gov.in)",
-        "source_license": "Open Government Data (OGD) License - India",
-        "provenance_url": "https://agmarknet.gov.in",
-        "api_key_set": bool(DATA_GOV_API_KEY),
-        "disclaimer": "Reference daily APMC reported data only. Not a guaranteed purchase or transaction rate.",
-        "updated_at": datetime.utcnow().isoformat() + "Z",
-    }
-
-
-@router.get("/historical-prices")
-def get_mandi_historical_prices(
-    commodity: str = Query(..., description="Crop / Commodity name"),
-    variety: Optional[str] = Query(default=None),
-    state: Optional[str] = Query(default=None),
-    district: Optional[str] = Query(default=None),
-    market: Optional[str] = Query(default=None),
-    from_date: Optional[date] = Query(default=None, description="Start date (YYYY-MM-DD)"),
-    to_date: Optional[date] = Query(default=None, description="End date (YYYY-MM-DD)"),
-    days: Optional[int] = Query(default=30, ge=1, le=365),
-    db: Session = Depends(get_db),
-) -> Any:
-    """Historical Mandi Price Intelligence endpoint.
-
-    Returns authentic historical APMC observations from AGMARKNET / data.gov.in.
-    Never fabricates, estimates, or mathematically interpolates prices.
-    If official records are unavailable, returns available=False with an informative explanation.
-    """
-    clean_comm = (commodity or "").strip()
-    if not clean_comm:
-        raise HTTPException(status_code=400, detail="Missing required parameter: commodity")
-
-    # Remove regional language names in brackets, e.g. "Wheat (गेहूं)" -> "Wheat"
-    if "(" in clean_comm:
-        clean_comm = clean_comm.split("(")[0].strip()
-
-    # Auto-seed if database is completely empty
-    count = db.query(MarketPriceRecord).count()
-    if count == 0:
-        importer = AgmarknetPriceImporter(db)
-        importer.import_benchmarks(INITIAL_MARKET_PRICES)
-
-    # Determine cutoff date
-    if not from_date and days:
-        latest_rec = (
-            db.query(MarketPriceRecord)
-            .filter(MarketPriceRecord.commodity.ilike(f"%{clean_comm}%"))
-            .order_by(MarketPriceRecord.arrival_date.desc())
-            .first()
-        )
-        ref_date = latest_rec.arrival_date if latest_rec and latest_rec.arrival_date else date.today()
-        from_date = ref_date - timedelta(days=days)
-
-    query = db.query(MarketPriceRecord).filter(
-        MarketPriceRecord.commodity.ilike(f"%{clean_comm}%")
-    )
-
-    if variety and variety.lower() != "all":
-        query = query.filter(MarketPriceRecord.variety.ilike(f"%{variety.strip()}%"))
-    if state and state.lower() != "all":
-        query = query.filter(MarketPriceRecord.state.ilike(f"%{state.strip()}%"))
-    if district and district.lower() != "all":
-        query = query.filter(MarketPriceRecord.district.ilike(f"%{district.strip()}%"))
-    if market and market.lower() != "all":
-        mkt_clean = market.lower().replace("mandi", "").replace("apmc", "").strip()
-        query = query.filter(MarketPriceRecord.market_center.ilike(f"%{mkt_clean}%"))
-    if from_date:
-        query = query.filter(MarketPriceRecord.arrival_date >= from_date)
-    if to_date:
-        query = query.filter(MarketPriceRecord.arrival_date <= to_date)
-
-    records = query.order_by(MarketPriceRecord.arrival_date.asc()).all()
-
-    # If empty and specific market didn't match, attempt commodity match in state
-    if not records and market and market.lower() != "all":
-        fallback_query = db.query(MarketPriceRecord).filter(
-            MarketPriceRecord.commodity.ilike(f"%{clean_comm}%")
-        )
-        if state and state.lower() != "all":
-            fallback_query = fallback_query.filter(MarketPriceRecord.state.ilike(f"%{state.strip()}%"))
-        if from_date:
-            fallback_query = fallback_query.filter(MarketPriceRecord.arrival_date >= from_date)
-        if to_date:
-            fallback_query = fallback_query.filter(MarketPriceRecord.arrival_date <= to_date)
-        records = fallback_query.order_by(MarketPriceRecord.arrival_date.asc()).all()
-
-    if not records:
-        return {
-            "commodity": commodity,
-            "variety": variety,
-            "market": market or "APMC Market",
-            "state": state,
-            "district": district,
-            "source": "AGMARKNET / Directorate of Marketing & Inspection (data.gov.in)",
-            "source_url": "https://agmarknet.gov.in",
-            "available": False,
-            "records_count": 0,
-            "observations": [],
-            "summary": None,
-            "message": f"Historical price records are currently unavailable for {commodity} in official AGMARKNET government archives for the requested date period.",
-            "disclaimer": "Official AGMARKNET reference market benchmarks. Historical APMC observations only, not a guaranteed transaction offer.",
-            "updated_at": datetime.utcnow().isoformat() + "Z",
-        }
-
-    # Deduplicate by arrival_date
-    seen_dates = set()
-    observations = []
-    for r in records:
-        d_str = r.arrival_date.isoformat() if r.arrival_date else None
-        if not d_str or d_str in seen_dates:
-            continue
-        seen_dates.add(d_str)
-        observations.append({
-            "date": d_str,
-            "min_price": int(r.min_price),
-            "max_price": int(r.max_price),
-            "modal_price": int(r.modal_price),
-            "arrival_tonnes": int(r.arrival_quantity or 0),
-        })
-
-    observations.sort(key=lambda x: x["date"])
-
-    modals = [o["modal_price"] for o in observations]
-    highest_modal = max(modals)
-    lowest_modal = min(modals)
-    average_modal = round(sum(modals) / len(modals))
-    latest_modal = observations[-1]["modal_price"]
-    first_modal = observations[0]["modal_price"]
-
-    change_percent = None
-    change_direction = "neutral"
-    if len(observations) >= 2 and first_modal > 0:
-        diff = latest_modal - first_modal
-        change_percent = round((diff / first_modal) * 100, 1)
-        if change_percent > 0.1:
-            change_direction = "up"
-        elif change_percent < -0.1:
-            change_direction = "down"
-
-    primary = records[-1]
-
-    return {
-        "commodity": commodity,
-        "variety": primary.variety or variety or "FAQ",
-        "market": primary.market_center or market or "APMC Mandi",
-        "state": primary.state or state,
-        "district": primary.district or district,
-        "source": primary.source_name or "AGMARKNET / Directorate of Marketing & Inspection (data.gov.in)",
-        "source_url": primary.source_url or "https://agmarknet.gov.in",
-        "available": True,
-        "records_count": len(observations),
-        "observations": observations,
-        "summary": {
-            "highest_modal": highest_modal,
-            "lowest_modal": lowest_modal,
-            "average_modal": average_modal,
-            "latest_modal": latest_modal,
-            "first_modal": first_modal,
-            "change_percent": change_percent,
-            "change_direction": change_direction,
-            "from_date": observations[0]["date"],
-            "to_date": observations[-1]["date"],
-            "data_points": len(observations),
-        },
-        "disclaimer": "Official AGMARKNET reference market benchmarks. Historical APMC observations only, not a guaranteed transaction offer.",
-        "updated_at": datetime.utcnow().isoformat() + "Z",
-    }
-
-
-# ----------------------------------------------------------------------
-# AI MANDI INTELLIGENCE ADVISORY (Powered by Google Gemini)
-# ----------------------------------------------------------------------
-@router.get("/ai-advisory")
-async def get_mandi_ai_advisory(
-    commodity: str = Query(..., description="Crop name e.g. Wheat, Tomato, Onion"),
-    state: Optional[str] = Query(None, description="Optional Indian state"),
-    language: Optional[str] = Query("hi", description="hi, kn, or en"),
-    db: Session = Depends(get_db),
-):
-    """Generate Gemini-powered mandi market intelligence grounded in AGMARKNET data."""
-    clean_comm = commodity.strip().lower()
-    q = db.query(MarketPriceRecord).filter(MarketPriceRecord.commodity.ilike(f"%{clean_comm}%"))
-    if state and state.lower() != "all":
-        q = q.filter(MarketPriceRecord.state.ilike(f"%{state.strip()}%"))
-
-    recent_records = q.order_by(desc(MarketPriceRecord.arrival_date)).limit(10).all()
-
-    if not recent_records:
-        # Fallback query without state
-        recent_records = (
-            db.query(MarketPriceRecord)
-            .filter(MarketPriceRecord.commodity.ilike(f"%{clean_comm}%"))
-            .order_by(desc(MarketPriceRecord.arrival_date))
-            .limit(10)
-            .all()
-        )
-
-    if not recent_records:
-        return {
-            "commodity": commodity,
-            "has_data": False,
-            "message": f"No recent AGMARKNET mandi records found for '{commodity}'. Please verify commodity spelling.",
-        }
-
-    prices = [r.modal_price for r in recent_records if r.modal_price and r.modal_price > 0]
-    avg_modal = round(sum(prices) / len(prices), 1) if prices else 0.0
-    min_observed = min([r.min_price for r in recent_records if r.min_price] or [avg_modal])
-    max_observed = max([r.max_price for r in recent_records if r.max_price] or [avg_modal])
-    mandis_reporting = list({r.market_center for r in recent_records if r.market_center})[:5]
-
-    advisory = {
-        "commodity": commodity,
-        "has_data": True,
-        "average_modal_price": avg_modal,
-        "price_range": f"₹{min_observed} - ₹{max_observed} / quintal",
-        "reporting_mandis": mandis_reporting,
-        "market_sentiment": "Stable",
-        "selling_recommendation": f"Current average rate is ₹{avg_modal}/quintal across {len(mandis_reporting)} markets.",
-        "storage_advisory": "Ensure moisture content is below standard limits if storing for better seasonal rates.",
-        "arbitrage_tip": f"Price spread between lowest (₹{min_observed}) and highest (₹{max_observed}) suggests checking transport costs before selling.",
-        "source": "AGMARKNET (data.gov.in)",
-    }
-
-    from services.chat.gemini_service import is_gemini_configured, generate_with_retry, get_model_chain
-    import json
-
-    if is_gemini_configured():
-        sample_obs = [
-            f"Mandi: {r.market_center} ({r.district}, {r.state}), Modal: ₹{r.modal_price}, Min: ₹{r.min_price}, Max: ₹{r.max_price}, Date: {r.arrival_date}"
-            for r in recent_records[:6]
-        ]
-        prompt = (
-            f"You are an expert Indian agricultural market economist and mandi trading advisor.\n"
-            f"Commodity: {commodity}\n"
-            f"Farmer State: {state or 'India'}\n"
-            f"Language: {language}\n"
-            f"Authentic AGMARKNET arrivals:\n" + "\n".join(sample_obs) + "\n\n"
-            "Provide farmer-friendly market advice. Return strict JSON with keys:\n"
-            "{\n"
-            '  "market_sentiment": "Bullish / Bearish / Stable",\n'
-            '  "selling_recommendation": "Clear actionable advice on whether to sell now or wait (2 sentences)",\n'
-            '  "storage_advisory": "Post-harvest moisture and storage advice for this crop",\n'
-            '  "arbitrage_tip": "Advice on choosing nearby mandis based on transport cost vs rate spread",\n'
-            '  "summary_hindi_or_local": "1-2 sentence warm advice in requested language"\n'
-            "}"
-        )
-        try:
-            resp, model = await generate_with_retry(
-                contents=prompt,
-                feature="mandi_advisory",
-                models=get_model_chain(for_vision=False),
-                temperature=0.2,
-                max_output_tokens=600,
-                response_mime_type="application/json",
-            )
-            raw = (getattr(resp, "text", "") or "").strip()
-            parsed = json.loads(raw)
-            advisory.update(parsed)
-            advisory["ai_model"] = model
-        except Exception as e:
-            log.warning("Gemini mandi advisory failed: %s", e)
-
-    return advisory
-
-
-@router.get("/crops/{crop_id}")
-def get_mandi_crop(crop_id: int, db: Session = Depends(get_db)):
-    """Retrieve detailed observation by ID with price spread and trend."""
-    r = db.query(MarketPriceRecord).filter(MarketPriceRecord.id == crop_id).first()
-    if not r:
-        raise HTTPException(status_code=404, detail="Mandi price record not found")
-
-    trend, change = get_trend(r.modal_price, r.min_price, r.max_price)
-    is_stale, stale_msg = check_stale(r.arrival_date)
-
-    crop_data = {
-        "id": r.id,
-        "name": r.commodity,
-        "variety": r.variety or "FAQ",
-        "price": int(r.modal_price),
-        "unit": "per quintal",
-        "mandi": r.market_center,
-        "state": r.state,
-        "district": r.district,
-        "category": get_category(r.commodity),
-        "trend": trend,
-        "change_percent": abs(change),
-        "min_price": int(r.min_price),
-        "max_price": int(r.max_price),
-        "modal_price": int(r.modal_price),
-        "arrival_tonnes": int(r.arrival_quantity or 0),
-        "arrival_date": r.arrival_date.isoformat() if r.arrival_date else None,
-        "source_name": r.source_name,
-        "source_url": r.source_url or "https://agmarknet.gov.in",
-        "retrieved_at": r.data_retrieval_timestamp.isoformat() + "Z" if getattr(r, "data_retrieval_timestamp", None) else None,
-        "is_stale": is_stale,
-        "stale_warning": stale_msg,
-        "data_label": "Official market-price data",
-    }
-    return {"crop": crop_data, "source": r.source_name}
-
-
-@router.post("/refresh")
-async def refresh_mandi_prices(
-    limit: int = Query(default=50, ge=10, le=200),
-    db: Session = Depends(get_db),
-):
-    """Trigger scheduled or manual data refresh from data.gov.in / AGMARKNET.
-    
-    Includes failure handling, fallback to curated reference benchmarks,
-    and automatic duplicate prevention.
-    """
-    importer = AgmarknetPriceImporter(db)
-    result = await importer.fetch_live_api(limit=limit)
-    return {
-        "status": "success",
-        "result": result,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
-    }
-
-
-@router.get("/health")
-def mandi_health(db: Session = Depends(get_db)):
-    """Health check for Mandi price ingestion service and database records."""
-    total_records = db.query(MarketPriceRecord).count()
-    latest = db.query(MarketPriceRecord).order_by(MarketPriceRecord.arrival_date.desc()).first()
-    return {
-        "status": "ok",
-        "api_key_configured": bool(DATA_GOV_API_KEY),
-        "data_source": "AGMARKNET / data.gov.in",
-        "total_benchmark_records": total_records,
-        "latest_arrival_date": latest.arrival_date.isoformat() if latest and latest.arrival_date else None,
-    }
 
 # ─── Auth Dependency Helper ──────────────────────────────────────────────────
 
@@ -579,7 +81,7 @@ class PriceAlertCreateSchema(BaseModel):
     market_center: Optional[str] = None
     state: Optional[str] = None
     district: Optional[str] = None
-    target_price: float = Field(..., gt=0)
+    target_price: float = Field(..., gt=0, le=100000000, allow_inf_nan=False)
     condition: str = Field("above", pattern="^(above|below|exact)$")
     channel: str = Field("whatsapp", pattern="^(whatsapp|sms|both)$")
     whatsapp_consent: bool = False
@@ -630,25 +132,20 @@ async def create_mandi_price_alert(
     payload: PriceAlertCreateSchema,
     request: Request,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> Any:
     """Create a real automated Mandi Price Alert linked to farmer's verified mobile number.
     
     Strictly verifies explicit consent for WhatsApp and/or SMS before registering.
-    Immediately triggers background evaluation if condition is already satisfied.
+    Reports the latest eligible observation; delivery needs configured monitoring.
     """
-    user = get_optional_farmer_user(request, db)
-
-    # Resolve phone number: prefer authenticated user login phone if not provided
-    resolved_phone = payload.phone_number
-    resolved_name = payload.farmer_name
-    user_id = None
-
-    if user:
-        user_id = user.id
-        if not resolved_phone:
-            resolved_phone = user.phone_number
-        if not resolved_name:
-            resolved_name = user.name or "Kisaan"
+    if not payload.variety or not payload.variety.strip():
+        raise HTTPException(422, "An exact crop variety is required for target alerts.")
+    resolved_phone = user.phone_number
+    resolved_name = user.name or "Kisaan"
+    user_id = user.id
+    if payload.phone_number and normalize_indian_mobile(payload.phone_number) != normalize_indian_mobile(resolved_phone or ""):
+        raise HTTPException(403, "Alerts may only use your account's verified phone number.")
 
     if not resolved_phone:
         raise HTTPException(
@@ -700,15 +197,9 @@ async def create_mandi_price_alert(
     db.refresh(alert)
 
     # Check whether the latest market observation already satisfies the target
-    query = db.query(MarketPriceRecord).filter(
-        MarketPriceRecord.commodity.ilike(f"%{alert.commodity}%")
-    )
-    if alert.state:
-        query = query.filter(MarketPriceRecord.state.ilike(f"%{alert.state}%"))
-    if alert.market_center:
-        query = query.filter(MarketPriceRecord.market_center.ilike(f"%{alert.market_center}%"))
-
-    latest_obs = query.order_by(desc(MarketPriceRecord.arrival_date)).first()
+    query = exact_filters(latest_prices(db), commodity=alert.commodity, variety=alert.variety,
+                          state=alert.state, district=alert.district, market_center=alert.market_center)
+    latest_obs = query.filter(MarketPriceRecord.arrival_date >= india_today() - timedelta(days=2)).order_by(desc(MarketPriceRecord.arrival_date)).first()
 
     already_triggered = False
     current_modal = float(latest_obs.modal_price) if latest_obs else None
@@ -721,7 +212,7 @@ async def create_mandi_price_alert(
 
     return {
         "success": True,
-        "message": "Smart Price Alert registered successfully. You will receive real notifications when prices match your target.",
+        "message": "Price alert saved. External delivery requires a configured provider and monitoring; use the watchlist for in-app alerts.",
         "alert": {
             "id": alert.id,
             "crop_name": alert.commodity,
@@ -749,19 +240,10 @@ def list_farmer_price_alerts(
     phone: Optional[str] = Query(None),
     request: Request = None,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> Any:
     """List registered price alerts for the farmer account."""
-    user = get_optional_farmer_user(request, db) if request else None
-
-    query = db.query(MandiPriceAlert)
-    if user:
-        query = query.filter(MandiPriceAlert.user_id == user.id)
-    elif phone:
-        clean = normalize_indian_mobile(phone)
-        query = query.filter(MandiPriceAlert.phone_number == clean)
-    else:
-        # Return recent alerts if no identity provided (or empty)
-        query = query.limit(20)
+    query = db.query(MandiPriceAlert).filter(MandiPriceAlert.user_id == user.id)
 
     alerts = query.order_by(desc(MandiPriceAlert.created_at)).all()
 
@@ -792,9 +274,9 @@ def list_farmer_price_alerts(
 
 
 @router.patch("/alerts/{alert_id}/toggle")
-def toggle_farmer_price_alert(alert_id: int, db: Session = Depends(get_db)) -> Any:
+def toggle_farmer_price_alert(alert_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
     """Pause or resume a smart price alert."""
-    alert = db.query(MandiPriceAlert).filter(MandiPriceAlert.id == alert_id).first()
+    alert = db.query(MandiPriceAlert).filter(MandiPriceAlert.id == alert_id, MandiPriceAlert.user_id == user.id).first()
     if not alert:
         raise HTTPException(status_code=404, detail="Price alert not found")
 
@@ -810,9 +292,9 @@ def toggle_farmer_price_alert(alert_id: int, db: Session = Depends(get_db)) -> A
 
 
 @router.delete("/alerts/{alert_id}")
-def delete_farmer_price_alert(alert_id: int, db: Session = Depends(get_db)) -> Any:
+def delete_farmer_price_alert(alert_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> Any:
     """Permanently delete a price alert."""
-    alert = db.query(MandiPriceAlert).filter(MandiPriceAlert.id == alert_id).first()
+    alert = db.query(MandiPriceAlert).filter(MandiPriceAlert.id == alert_id, MandiPriceAlert.user_id == user.id).first()
     if not alert:
         raise HTTPException(status_code=404, detail="Price alert not found")
 
@@ -827,16 +309,10 @@ def list_farmer_notification_history(
     limit: int = Query(default=20, ge=1, le=100),
     request: Request = None,
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> Any:
     """Retrieve full audit history of delivered WhatsApp and SMS alerts."""
-    user = get_optional_farmer_user(request, db) if request else None
-
-    query = db.query(MandiNotificationLog)
-    if user:
-        query = query.filter(MandiNotificationLog.user_id == user.id)
-    elif phone:
-        clean = normalize_indian_mobile(phone)
-        query = query.filter(MandiNotificationLog.phone_number == clean)
+    query = db.query(MandiNotificationLog).filter(MandiNotificationLog.user_id == user.id)
 
     logs = query.order_by(desc(MandiNotificationLog.created_at)).limit(limit).all()
 
@@ -864,7 +340,7 @@ def list_farmer_notification_history(
 
 
 @router.post("/alerts/run-check")
-async def trigger_price_monitoring_run(db: Session = Depends(get_db)) -> Any:
+async def trigger_price_monitoring_run(db: Session = Depends(get_db), admin: User = Depends(require_admin)) -> Any:
     """Execute background price monitoring cycle immediately."""
     result = await run_price_monitoring_cycle(db)
     return {"status": "completed", "telemetry": result}
@@ -873,120 +349,8 @@ async def trigger_price_monitoring_run(db: Session = Depends(get_db)) -> Any:
 # ─── SMART MANDI COMPARISON & NET REALIZATION ENGINE ─────────────────────────
 
 @router.post("/realization-compare")
-def compare_mandi_realization(
-    payload: RealizationRequestSchema,
-    db: Session = Depends(get_db),
-) -> Any:
-    """Calculate Net Realization across eligible APMC mandis.
-    
-    Formula:
-      Gross Revenue = Quantity (Qtl) × Modal Price (₹/Qtl)
-      Transport Cost = Distance (km) × Transport Rate (₹/km)
-      APMC Cess = Gross Revenue × Cess % (typically 1.5%)
-      Weighment & Labor = Quantity × Labor Rate (₹/Qtl)
-      Net Realization = Gross Revenue − Transport Cost − APMC Cess − Weighment/Labor
-      Net Realization Per Quintal = Net Realization / Quantity
-    """
-    clean_crop = payload.crop.strip()
-    qty = payload.quantity_quintals
-
-    query = db.query(MarketPriceRecord).filter(
-        MarketPriceRecord.commodity.ilike(f"%{clean_crop}%")
-    )
-    if payload.farmer_state and payload.farmer_state.lower() != "all":
-        query = query.filter(MarketPriceRecord.state.ilike(f"%{payload.farmer_state.strip()}%"))
-
-    records = query.order_by(desc(MarketPriceRecord.arrival_date)).all()
-
-    if not records:
-        # Fallback to general commodity query across India
-        records = (
-            db.query(MarketPriceRecord)
-            .filter(MarketPriceRecord.commodity.ilike(f"%{clean_crop}%"))
-            .order_by(desc(MarketPriceRecord.arrival_date))
-            .limit(10)
-            .all()
-        )
-
-    if not records:
-        return {
-            "crop": clean_crop,
-            "quantity_quintals": qty,
-            "comparisons": [],
-            "best_mandi": None,
-            "message": f"No authentic mandi price observations found for {clean_crop}.",
-        }
-
-    # Deduplicate by mandi_center
-    seen_mandis = set()
-    comparisons = []
-
-    # Realistic benchmark distance mapping based on state/district
-    base_dist = 25
-    for idx, r in enumerate(records):
-        m_key = r.market_center.strip().lower()
-        if m_key in seen_mandis:
-            continue
-        seen_mandis.add(m_key)
-
-        modal = float(r.modal_price)
-        gross = round(qty * modal, 2)
-
-        # Distance estimation: near = 15-40 km, intermediate = 50-90 km, distant = 100+ km
-        is_same_district = bool(
-            payload.farmer_district and r.district and payload.farmer_district.lower() in r.district.lower()
-        )
-        if is_same_district:
-            est_distance_km = 18 + (idx * 5)
-        else:
-            est_distance_km = base_dist + (idx * 28)
-
-        transport_cost = round(est_distance_km * payload.transport_rate_per_km, 2)
-        apmc_cess = round(gross * (payload.apmc_cess_pct / 100.0), 2)
-        labor_weighment = round(qty * payload.labor_rate_per_qtl, 2)
-        total_deductions = round(transport_cost + apmc_cess + labor_weighment, 2)
-        net_realization = round(gross - total_deductions, 2)
-        net_per_quintal = round(net_realization / qty, 2)
-
-        comparisons.append({
-            "mandi_name": r.market_center,
-            "state": r.state,
-            "district": r.district,
-            "modal_price": modal,
-            "min_price": float(r.min_price),
-            "max_price": float(r.max_price),
-            "arrival_date": r.arrival_date.isoformat() if r.arrival_date else None,
-            "est_distance_km": est_distance_km,
-            "gross_revenue": gross,
-            "transport_cost": transport_cost,
-            "apmc_cess": apmc_cess,
-            "labor_and_weighment": labor_weighment,
-            "total_deductions": total_deductions,
-            "net_realization": net_realization,
-            "net_realization_per_qtl": net_per_quintal,
-            "source_name": r.source_name,
-            "source_url": r.source_url or "https://agmarknet.gov.in",
-        })
-
-        if len(comparisons) >= 8:
-            break
-
-    # Sort descending by Net Realization
-    comparisons.sort(key=lambda x: x["net_realization"], reverse=True)
-
-    best_mandi = comparisons[0] if comparisons else None
-
-    return {
-        "crop": clean_crop,
-        "quantity_quintals": qty,
-        "transport_rate_per_km": payload.transport_rate_per_km,
-        "apmc_cess_pct": payload.apmc_cess_pct,
-        "labor_rate_per_qtl": payload.labor_rate_per_qtl,
-        "total_mandis_compared": len(comparisons),
-        "best_mandi": best_mandi,
-        "comparisons": comparisons,
-        "disclaimer": "Calculated realization based on authentic daily APMC modal prices and standard deductions. Actual final sale depends on crop grade, moisture, and local market weighment.",
-    }
+def compare_mandi_realization(payload: RealizationRequestSchema, db: Session = Depends(get_db)):
+    raise HTTPException(status_code=410, detail="Use /api/mandi/compare with exact observation IDs and farmer-entered costs. Automatic distance and default-charge estimates have been removed.")
 
 
 # ─── VERIFIED BUYER DIRECTORY ────────────────────────────────────────────────

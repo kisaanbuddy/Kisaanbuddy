@@ -6,10 +6,10 @@ export const metadata: Metadata = buildPublicMetadata({
   path: '/',
   title: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
   description:
-    'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers on KisaanBuddy.',
+    'AI crop disease diagnosis, live APMC mandi prices, contextual farm weather alerts, soil health cards, and verified agri services for Indian farmers on KisaanBuddy.',
   ogTitle: 'KisaanBuddy — AI Farming, Mandi Prices & Agri Platform India',
   ogDescription:
-    'AI crop disease diagnosis, live APMC mandi prices, hyper-local farm weather, soil health cards, and verified agri services for Indian farmers.',
+    'AI crop disease diagnosis, live APMC mandi prices, contextual farm weather alerts, soil health cards, and verified agri services for Indian farmers.',
 });
 
 export default function LandingPage() {

@@ -118,6 +118,67 @@ def run_migrations():
                     cursor.execute(f"ALTER TABLE equipment_catalog ADD COLUMN {name} {col_type}")
                     altered = True
 
+        # Equipment listings extended columns (Enterprise WhatsApp & genuine rental marketplace)
+        cursor.execute("PRAGMA table_info(equipment_listings)")
+        equipment_cols = [row[1] for row in cursor.fetchall()]
+        if equipment_cols:
+            equipment_additions = [
+                ("availability_confirmed", "BOOLEAN DEFAULT 0"),
+                ("availability_label", "VARCHAR(120) DEFAULT 'Contact Provider for Availability'"),
+                ("provider_type", "VARCHAR(60) DEFAULT NULL"),
+                ("source_name", "VARCHAR(255) DEFAULT NULL"),
+                ("source_url", "VARCHAR(500) DEFAULT NULL"),
+                ("verification_category", "VARCHAR(50) DEFAULT 'unverified'"),
+                ("is_archived", "BOOLEAN DEFAULT 0"),
+                ("archive_reason", "TEXT DEFAULT NULL"),
+            ]
+            for name, col_type in equipment_additions:
+                if name not in equipment_cols:
+                    cursor.execute(f"ALTER TABLE equipment_listings ADD COLUMN {name} {col_type}")
+                    altered = True
+
+        # Marketplace listings extended columns
+        cursor.execute("PRAGMA table_info(marketplace_listings)")
+        market_cols = [row[1] for row in cursor.fetchall()]
+        if market_cols:
+            market_additions = [
+                ("is_archived", "BOOLEAN DEFAULT 0"),
+                ("archive_reason", "TEXT DEFAULT NULL"),
+                ("verification_category", "VARCHAR(50) DEFAULT 'unverified'"),
+            ]
+            for name, col_type in market_additions:
+                if name not in market_cols:
+                    cursor.execute(f"ALTER TABLE marketplace_listings ADD COLUMN {name} {col_type}")
+                    altered = True
+
+        # Buyer requirements extended columns
+        cursor.execute("PRAGMA table_info(buyer_requirements)")
+        buyer_cols = [row[1] for row in cursor.fetchall()]
+        if buyer_cols:
+            buyer_additions = [
+                ("verification_category", "VARCHAR(50) DEFAULT 'unverified'"),
+                ("is_archived", "BOOLEAN DEFAULT 0"),
+                ("archive_reason", "TEXT DEFAULT NULL"),
+            ]
+            for name, col_type in buyer_additions:
+                if name not in buyer_cols:
+                    cursor.execute(f"ALTER TABLE buyer_requirements ADD COLUMN {name} {col_type}")
+                    altered = True
+
+        # Labour requirements extended columns
+        cursor.execute("PRAGMA table_info(labour_requirements)")
+        labour_cols = [row[1] for row in cursor.fetchall()]
+        if labour_cols:
+            labour_additions = [
+                ("verification_category", "VARCHAR(50) DEFAULT 'unverified'"),
+                ("is_archived", "BOOLEAN DEFAULT 0"),
+                ("archive_reason", "TEXT DEFAULT NULL"),
+            ]
+            for name, col_type in labour_additions:
+                if name not in labour_cols:
+                    cursor.execute(f"ALTER TABLE labour_requirements ADD COLUMN {name} {col_type}")
+                    altered = True
+
         # Produce listing extended columns for complete sell offers
         cursor.execute("PRAGMA table_info(produce_listings)")
         produce_cols = [row[1] for row in cursor.fetchall()]
@@ -127,6 +188,9 @@ def run_migrations():
                 ("photo_urls", "TEXT DEFAULT NULL"),
                 ("last_confirmation_date", "DATE DEFAULT NULL"),
                 ("source_origin", "VARCHAR(100) DEFAULT 'kisaanbuddy_farmer'"),
+                ("verification_category", "VARCHAR(50) DEFAULT 'unverified'"),
+                ("is_archived", "BOOLEAN DEFAULT 0"),
+                ("archive_reason", "TEXT DEFAULT NULL"),
             ]
             for name, col_type in produce_additions:
                 if name not in produce_cols:

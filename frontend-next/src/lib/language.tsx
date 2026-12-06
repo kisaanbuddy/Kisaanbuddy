@@ -1,13 +1,14 @@
 "use client"
 
-import { createContext, useContext, useLayoutEffect, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 import en from "./locales/en.json"
+import hi from "./locales/hi.json"
 import { translateText, translateBatch } from "./translation-client"
 
 // Dynamic loaders for non-default languages to eliminate ~900 KB of unused JSON from initial bundle
 const LOCALE_LOADERS: Record<Lang, () => Promise<any>> = {
   en: async () => en,
-  hi: () => import("./locales/hi.json").then((m) => m.default),
+  hi: async () => hi,
   kn: () => import("./locales/kn.json").then((m) => m.default),
   ta: () => import("./locales/ta.json").then((m) => m.default),
   te: () => import("./locales/te.json").then((m) => m.default),
@@ -139,7 +140,7 @@ export const PRIMARY_FARMER_LANGS: LanguageMeta[] = [
   },
 ]
 
-// All 11 supported Indian languages
+// Language packs are loaded only after a language is chosen.
 export const SELECTABLE_LANGS: Lang[] = [
   "en",
   "hi",
@@ -156,9 +157,10 @@ export const SELECTABLE_LANGS: Lang[] = [
 
 export const SESSION_LANG_KEY = "kisaanbuddy_session_lang"
 export const SESSION_CONFIRMED_KEY = "kisaanbuddy_session_confirmed"
+export const PREFERRED_LANG_KEY = "kisaanbuddy_preferred_lang"
 
-// In-memory cache of loaded locales (English bundled statically as instant fallback)
-export const T: Record<string, any> = { en }
+// In-memory cache of loaded locales (English and Hindi bundled statically for instant SSR)
+export const T: Record<string, any> = { en, hi }
 
 export async function loadLocale(targetLang: Lang): Promise<any> {
   if (T[targetLang]) return T[targetLang]
@@ -172,6 +174,19 @@ export async function loadLocale(targetLang: Lang): Promise<any> {
     console.error(`Failed to load locale: ${targetLang}`, err)
     return en
   }
+}
+
+function getBrowserLanguage(): Lang | null {
+  if (typeof navigator === "undefined") return null
+  for (const candidate of navigator.languages ?? [navigator.language]) {
+    const normalized = candidate.toLowerCase().replace("_", "-")
+    const exact = normalized as Lang
+    if (SELECTABLE_LANGS.includes(exact)) return exact
+
+    const base = normalized.split("-")[0] as Lang
+    if (SELECTABLE_LANGS.includes(base)) return base
+  }
+  return null
 }
 
 function applyOverrides(base: any, overrides: Record<string, string>) {
@@ -298,51 +313,44 @@ const LanguageContext = createContext<LanguageContextType>({
 })
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("en")
-  const [translations, setTranslations] = useState<any>(en)
+  const [lang, setLangState] = useState<Lang>("hi")
+  const [translations, setTranslations] = useState<any>(hi)
   const [isReady, setIsReady] = useState<boolean>(false)
   const [isLanguageSelected, setIsLanguageSelected] = useState<boolean>(false)
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState<boolean>(false)
 
-  // Session-scoped language detection:
-  // Shows language selection screen on EVERY fresh visit.
-  // Re-uses selection only within the current active browser tab session.
-  useLayoutEffect(() => {
-    // 1. Proactively clear any legacy permanent language storage to avoid auto-selection
+  // A deliberate selection persists across visits. On a first visit, browser
+  // language preselects the language; non-blocking banner offers quick switching.
+  useEffect(() => {
     try {
-      localStorage.removeItem("kisaanbuddy_farmer_lang_confirmed")
-      localStorage.removeItem("kisaanbuddy_lang_confirmed")
-      localStorage.removeItem("kisaanbuddy_lang")
-      localStorage.removeItem("KisaanBuddy_lang")
-      localStorage.removeItem("krishi_lang")
-      localStorage.removeItem("krishiai_lang")
-      document.cookie = "kisaanbuddy_lang=; Path=/; Max-Age=0"
-      document.cookie = "kisaanbuddy_farmer_lang_confirmed=; Path=/; Max-Age=0"
-    } catch {
-      // Storage might be restricted in some browser privacy modes
-    }
+      const preferred = localStorage.getItem(PREFERRED_LANG_KEY) as Lang | null
+      const sessionLanguage = sessionStorage.getItem(SESSION_LANG_KEY) as Lang | null
+      const savedLanguage =
+        (preferred && SELECTABLE_LANGS.includes(preferred) && preferred) ||
+        (sessionLanguage && SELECTABLE_LANGS.includes(sessionLanguage) && sessionLanguage)
 
-    // 2. Read session-scoped storage
-    try {
-      const isConfirmed = sessionStorage.getItem(SESSION_CONFIRMED_KEY) === "true"
-      const saved = sessionStorage.getItem(SESSION_LANG_KEY) as Lang | null
-
-      if (isConfirmed && saved && SELECTABLE_LANGS.includes(saved)) {
-        setLangState(saved)
+      if (savedLanguage) {
+        setLangState(savedLanguage)
         setIsLanguageSelected(true)
         if (typeof document !== "undefined") {
-          document.documentElement.lang = saved
+          document.documentElement.lang = savedLanguage
         }
-        if (saved === "en") {
+        if (savedLanguage === "en") {
           setTranslations(en)
+        } else if (savedLanguage === "hi") {
+          setTranslations(hi)
         } else {
-          void loadLocale(saved).then((data) => {
+          void loadLocale(savedLanguage).then((data) => {
             setTranslations(data)
           })
         }
       } else {
-        // Fresh browsing session: language selection screen MUST be displayed
+        // First visit: default is Hindi (matching SSR HTML). The non-blocking
+        // FarmerLanguageBanner invites the user to select their preferred language.
         setIsLanguageSelected(false)
+        if (typeof document !== "undefined") {
+          document.documentElement.lang = "hi"
+        }
       }
     } catch {
       setIsLanguageSelected(false)
@@ -374,11 +382,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     }
   }, [lang])
 
-  /**
-   * Session-scoped language change.
-   * Persists to sessionStorage ONLY for the current browsing session.
-   * Never permanently writes to localStorage, cookies, or user database.
-   */
+  /** A user selection is intentionally retained locally until reset. */
   const setLang = (l: Lang) => {
     if (!SELECTABLE_LANGS.includes(l)) return
     setLangState(l)
@@ -387,6 +391,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.setItem(SESSION_LANG_KEY, l)
       sessionStorage.setItem(SESSION_CONFIRMED_KEY, "true")
+      localStorage.setItem(PREFERRED_LANG_KEY, l)
       if (typeof document !== "undefined") {
         document.documentElement.lang = l
       }
@@ -396,6 +401,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
     if (l === "en") {
       setTranslations(en)
+    } else if (l === "hi") {
+      setTranslations(hi)
     } else {
       void loadLocale(l).then((data) => {
         setTranslations(data)
@@ -410,6 +417,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     try {
       sessionStorage.removeItem(SESSION_LANG_KEY)
       sessionStorage.removeItem(SESSION_CONFIRMED_KEY)
+      localStorage.removeItem(PREFERRED_LANG_KEY)
     } catch {}
     setIsLanguageSelected(false)
   }

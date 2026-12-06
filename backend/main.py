@@ -90,8 +90,12 @@ async def lifespan(app: FastAPI):
             Base.metadata.create_all(bind=engine)
             log.info("Database tables created/verified.")
             try:
-                from db.seed_founders import seed_founders
-                seed_founders()
+                from core.config import is_dev_founder_seeding_enabled
+                if is_dev_founder_seeding_enabled():
+                    from db.seed_founders import seed_founders
+                    seed_founders()
+                else:
+                    log.info("Founder seeding skipped: disabled in current environment (production/default secure mode).")
             except Exception as se:
                 log.warning("Founder seeding warning: %s", se)
 
@@ -110,7 +114,26 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log.error("DB init error: %s", e)
 
-    yield
+    import asyncio
+    from services.whatsapp.inbox import run_worker
+    from core.config import is_whatsapp_configured
+    inbox_worker = asyncio.create_task(run_worker()) if is_whatsapp_configured() else None
+    from services.mandi_watchlist import run_worker as run_mandi_worker
+    mandi_worker = asyncio.create_task(run_mandi_worker())
+    try:
+        yield
+    finally:
+        mandi_worker.cancel()
+        try:
+            await mandi_worker
+        except asyncio.CancelledError:
+            pass
+        if inbox_worker:
+            inbox_worker.cancel()
+            try:
+                await inbox_worker
+            except asyncio.CancelledError:
+                pass
 
     log.info("KrishiAI shutting down...")
     await orchestrator.shutdown()
@@ -180,6 +203,8 @@ app.include_router(schemes.router, prefix="/api/schemes", tags=["Schemes"])
 app.include_router(ml.router, prefix="/api/ml", tags=["Machine Learning"])
 app.include_router(chatbot.router, prefix="/api/chat", tags=["Chatbot"])
 app.include_router(mandi.router, prefix="/api/mandi", tags=["Mandi"])
+from api.mandi_preferences import router as mandi_preferences_router
+app.include_router(mandi_preferences_router, prefix="/api/mandi/preferences", tags=["Mandi Preferences"])
 app.include_router(worker_connect.router, prefix="/api/worker-connect", tags=["AgriLabour"])
 app.include_router(sensor.router, prefix="/api/sensor", tags=["Sensors"])
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])

@@ -87,30 +87,21 @@ export const MODULE_CONFIGS: Record<string, ModuleConfig> = {
   mandi: {
     key: "mandi",
     title: {
-      en: "Mandi Rates",
-      hi: "मंडी भाव",
+      en: "Digital Mandi",
+      hi: "डिजिटल मंडी",
       kn: "ಮಂಡಿ ದರಗಳು",
       ta: "மண்டி விலைகள்",
       te: "మండి ధరలు",
       mr: "मंडी दर",
     },
     subtitle: {
-      en: "Live APMC Prices, Volumes & MSP",
-      hi: "लाइव एपीएमसी भाव, आवक और एमएसपी दरें",
-      kn: "ಲೈವ್ ಮಾರುಕಟ್ಟೆ ದರಗಳು",
+      en: "Reported prices and selling estimates",
+      hi: "दर्ज मंडी भाव और बिक्री का अनुमान",
+      kn: "ವರದಿಯಾದ ಮಾರುಕಟ್ಟೆ ದರಗಳು",
     },
-    badge: "Live eNAM",
     icon: Store,
-    primaryAction: {
-      label: { en: "Post Requirement", hi: "मांग दर्ज करें" },
-      href: "/mandi?tab=sell",
-    },
-    controls: (lang) => [
-      { label: lang === "hi" ? "लाइव भाव" : "Live Prices", href: "/mandi?tab=prices", queryTab: "prices", icon: Store },
-      { label: lang === "hi" ? "खरीदार मांग" : "Buyer Demands", href: "/mandi?tab=buy", queryTab: "buy", icon: Store },
-      { label: lang === "hi" ? "एमएसपी केंद्र" : "MSP Centres", href: "/mandi?tab=gov", queryTab: "gov", icon: Landmark },
-      { label: lang === "hi" ? "भाव अलर्ट" : "Price Alerts", href: "/mandi#target-price-alerts", icon: Store },
-    ],
+    // DigitalMandi owns its working price/comparison/discovery/watchlist tabs.
+    controls: () => [],
   },
   madad: {
     key: "madad",
@@ -190,29 +181,6 @@ export const MODULE_CONFIGS: Record<string, ModuleConfig> = {
       { label: lang === "hi" ? "फसल चुनें" : "Select Crop", href: "/disease#crop-selection", icon: Sprout },
       { label: lang === "hi" ? "उपचार विधि" : "Treatments", href: "/disease#treatment-guide", icon: ShieldCheck },
       { label: lang === "hi" ? "विशेषज्ञ सलाह" : "Ask Expert", href: "/chatbot", icon: Mic },
-    ],
-  },
-  weather: {
-    key: "weather",
-    title: {
-      en: "Weather Intelligence",
-      hi: "मौसम पूर्वानुमान",
-      kn: "ಹವಾಮಾನ ಮಾಹಿತಿ",
-      ta: "வானிலை தகவல்",
-      te: "వాతావరణం",
-      mr: "हवामान अंदाज",
-    },
-    subtitle: {
-      en: "Hyperlocal Agro-Meteorology & Spray Advisory",
-      hi: "खेत स्तर पर मौसम व कीटनाशक स्प्रे सलाह",
-      kn: "ಕೃಷಿ ಹವಾಮಾನ ಸಲಹೆ",
-    },
-    badge: "Hyperlocal",
-    icon: CloudSun,
-    controls: (lang) => [
-      { label: lang === "hi" ? "आज का मौसम" : "Today's Forecast", href: "/weather#current-weather", icon: CloudSun },
-      { label: lang === "hi" ? "स्प्रे विंडो" : "Spray Window", href: "/weather#spray-advisory", icon: Sprout },
-      { label: lang === "hi" ? "मानसून रडार" : "Monsoon Radar", href: "/satellite", icon: Layers },
     ],
   },
   "soil-health": {

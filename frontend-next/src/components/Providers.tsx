@@ -19,6 +19,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           attribute="class"
           defaultTheme="light"
           enableSystem={false}
+          enableColorScheme
           storageKey="kisaanbuddy-theme"
         >
           {/* LanguageGate: First-time visitors see welcome if fresh session */}

@@ -5,21 +5,21 @@ import { buildPublicMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = buildPublicMetadata({
   path: '/mandi',
-  title: 'Live Mandi Prices & Market Rates | मंडी भाव | KisaanBuddy',
+  title: 'Digital Mandi — Reported Market Prices | मंडी भाव',
   description:
-    'Track real-time eNAM and APMC mandi market rates for crops across India with historical price charts, daily trends, and arrival volumes.',
+    'Explore dated AGMARKNET observations, compare equivalent crop varieties, estimate selling costs and save price alerts.',
 });
 
 export default function MandiPage() {
   const webAppSchema = {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    "name": "KisaanBuddy Live Mandi Prices Index",
+    "name": "KisaanBuddy Digital Mandi",
     "url": "https://www.kisaanbuddy.com/mandi",
     "applicationCategory": "BusinessApplication",
     "operatingSystem": "All",
     "browserRequirements": "Requires JavaScript. Requires HTML5.",
-    "description": "Live APMC Mandi Market Prices Tracker. Get real-time commodity trading rates, daily models, volumes, and MSP benchmarks across Indian states."
+    "description": "Reported agricultural market observations with source dates, comparisons and farmer-entered selling estimates."
   };
 
   return (

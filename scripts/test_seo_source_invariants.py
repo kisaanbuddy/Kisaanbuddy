@@ -35,7 +35,6 @@ EXPECTED_PUBLIC_ROUTES = {
     "/soil-health",
     "/soil-monitor",
     "/terms",
-    "/weather",
     "/worker-connect",
 }
 

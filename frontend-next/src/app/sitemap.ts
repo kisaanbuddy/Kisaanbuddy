@@ -4,7 +4,6 @@ import { canonicalUrl } from '@/lib/seo';
 export default function sitemap(): MetadataRoute.Sitemap {
   const pages = [
     { path: '/', priority: 1.0, changeFrequency: 'daily' as const },
-    { path: '/weather', priority: 0.9, changeFrequency: 'daily' as const },
     { path: '/mandi', priority: 0.9, changeFrequency: 'daily' as const },
     { path: '/marketplace', priority: 0.8, changeFrequency: 'daily' as const },
     { path: '/worker-connect', priority: 0.8, changeFrequency: 'daily' as const },

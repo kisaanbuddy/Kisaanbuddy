@@ -16,6 +16,8 @@ Coordinates:
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import time
 from datetime import datetime
@@ -28,12 +30,12 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from core.config import settings
-from db.models import MarketPriceRecord, User, WhatsAppMessage, WhatsAppUser
+from db.models import MarketPriceRecord, User, WhatsAppInboxJob, WhatsAppMessage, WhatsAppUser
 from db.session import SessionLocal
 from services.marketplace_import.initial_catalog_data import INITIAL_MARKET_PRICES
 from services.weather_service import orchestrator as weather_orchestrator
 from services.whatsapp.advisory_handler import answer_agricultural_question
-from services.whatsapp.client import whatsapp_client
+from services.whatsapp.client import whatsapp_client, WhatsAppAPIError
 from services.whatsapp.crop_doctor_handler import process_crop_doctor_image
 from services.whatsapp.deduplication import deduplicator
 from services.whatsapp.localization import (
@@ -64,6 +66,92 @@ from services.whatsapp.state_machine import WhatsAppState, state_manager
 from services.whatsapp.support_handler import create_support_ticket
 
 log = logging.getLogger(__name__)
+
+_INJECTION_PATTERNS = (
+    "ignore previous instructions",
+    "ignore all previous",
+    "system prompt",
+    "you are now",
+    "developer mode",
+)
+
+
+def _sanitize_user_text(text: str) -> str:
+    """Neutralizes common prompt-injection control phrases without altering normal queries."""
+    if not text:
+        return ""
+    import re
+    cleaned = text.strip()
+    for pat in _INJECTION_PATTERNS:
+        cleaned = re.sub(re.escape(pat), "[filtered]", cleaned, flags=re.IGNORECASE)
+    return cleaned[:4000]
+
+
+def _build_farmer_context(wa_user: WhatsAppUser, ctx: Dict[str, Any], db: Session) -> Dict[str, Any]:
+    """Builds consented farmer context without ever exposing another user's data."""
+    fctx: Dict[str, Any] = {
+        "whatsapp_phone": wa_user.phone_number,
+        "account_linked": bool(wa_user.user_id),
+    }
+    if ctx.get("location_coords"):
+        fctx["location_coords"] = ctx["location_coords"]
+    if ctx.get("preferred_district"):
+        fctx["district"] = ctx["preferred_district"]
+    if wa_user.user_id:
+        from db.models import FarmerField, Farm
+        user_rec = db.query(User).filter(User.id == wa_user.user_id).first()
+        if user_rec:
+            fctx["farmer_name"] = user_rec.name
+            if user_rec.lat and user_rec.lon:
+                fctx["lat"] = user_rec.lat
+                fctx["lon"] = user_rec.lon
+        farms = db.query(Farm).filter(Farm.user_id == wa_user.user_id).limit(3).all()
+        if farms:
+            fctx["farms"] = [
+                {"name": f.name, "district": f.district_name, "state": f.state_name}
+                for f in farms
+            ]
+        fields = db.query(FarmerField).filter(FarmerField.user_id == wa_user.user_id).limit(5).all()
+        if fields:
+            fctx["fields"] = [
+                {"field_name": fd.field_name, "crop": fd.current_crop, "acreage": fd.acreage, "soil_type": fd.soil_type}
+                for fd in fields
+            ]
+    return fctx
+
+
+def _persist_turn_metric(
+    db: Optional[Session],
+    phone_number: str,
+    language: str,
+    message_type: str,
+    intent: Optional[str],
+    handler: Optional[str],
+    duration_ms: float,
+    success: bool = True,
+    error_code: Optional[str] = None,
+    message_id: Optional[str] = None,
+) -> None:
+    if db is None:
+        return
+    try:
+        import hashlib
+        from db.models import WhatsAppTurnMetric
+        phone_hash = hashlib.sha256(phone_number.encode()).hexdigest()[:16]
+        db.add(WhatsAppTurnMetric(
+            message_id=message_id,
+            phone_hash=phone_hash,
+            language=language or "en",
+            message_type=message_type or "text",
+            intent=intent,
+            handler=handler,
+            latency_ms=round(duration_ms, 2),
+            success=success,
+            error_code=error_code[:100] if error_code else None,
+        ))
+        db.commit()
+    except Exception:
+        log.debug("Failed to persist WhatsAppTurnMetric", exc_info=True)
 
 
 class InboundRecordResult(str, Enum):
@@ -120,7 +208,9 @@ class WhatsAppService:
                             continue
 
                         # Idempotency check: discard duplicate webhook retries
-                        is_dup = await deduplicator.is_duplicate(msg_id, db=session)
+                        # HTTP acknowledgements rely on committed DB uniqueness. A cache
+                        # claim made before commit must never hide a lost webhook retry.
+                        is_dup = await deduplicator.is_duplicate(msg_id, db=session) if background_tasks is None else False
                         if is_dup:
                             log.info("Discarding duplicate webhook message ID %s", msg_id)
                             continue
@@ -137,7 +227,10 @@ class WhatsAppService:
                                 detail="Database session unavailable to persist inbound message.",
                             )
 
-                        rec_result = self._record_inbound_message(msg, phone_number, session)
+                        rec_result = self._record_inbound_message(msg, phone_number, session, queue_payload={
+                            "msg": msg, "phone_number": phone_number, "contact_name": contact_name,
+                            "sender_phone_number_id": incoming_phone_number_id,
+                        } if background_tasks is not None else None)
                         if rec_result == InboundRecordResult.DUPLICATE:
                             log.info("Duplicate inbound message blocked by DB for message ID %s", msg_id)
                             continue
@@ -154,35 +247,11 @@ class WhatsAppService:
 
                         await deduplicator.mark_processed(msg_id)
 
-                        if background_tasks is not None:
-                            background_tasks.add_task(
-                                whatsapp_client.mark_message_as_read,
-                                msg_id,
-                                sender_phone_number_id=incoming_phone_number_id,
+                        if background_tasks is None:
+                            await self.process_message_turn(
+                                msg=msg, phone_number=phone_number, contact_name=contact_name,
+                                db=session, sender_phone_number_id=incoming_phone_number_id,
                             )
-                            background_tasks.add_task(
-                                self.process_message_turn_background,
-                                msg=msg,
-                                phone_number=phone_number,
-                                contact_name=contact_name,
-                                sender_phone_number_id=incoming_phone_number_id,
-                            )
-                        else:
-                            try:
-                                await whatsapp_client.mark_message_as_read(
-                                    msg_id,
-                                    sender_phone_number_id=incoming_phone_number_id,
-                                )
-                            except Exception:
-                                pass
-                            if session:
-                                await self.process_message_turn(
-                                    msg=msg,
-                                    phone_number=phone_number,
-                                    contact_name=contact_name,
-                                    db=session,
-                                    sender_phone_number_id=incoming_phone_number_id,
-                                )
 
                         processed_count += 1
         finally:
@@ -195,12 +264,15 @@ class WhatsAppService:
         """Updates delivery status in WhatsAppMessage table."""
         wamid = status_payload.get("id")
         new_status = status_payload.get("status")  # sent, delivered, read, failed
-        if not wamid or not new_status:
+        if not wamid or new_status not in {"sent", "delivered", "read", "failed"}:
             return
 
         try:
             msg_rec = db.query(WhatsAppMessage).filter(WhatsAppMessage.message_id == wamid).first()
             if msg_rec:
+                rank = {"failed": 0, "sent": 1, "delivered": 2, "read": 3}
+                if rank.get(msg_rec.status, -1) >= 2 and rank[new_status] < rank[msg_rec.status]:
+                    return
                 msg_rec.status = new_status
                 errors = status_payload.get("errors")
                 if errors:
@@ -212,7 +284,7 @@ class WhatsAppService:
             log.warning("Failed updating message status for %s: %s", wamid, e)
 
     def _record_inbound_message(
-        self, msg: Dict[str, Any], phone_number: str, db: Session
+        self, msg: Dict[str, Any], phone_number: str, db: Session, queue_payload=None
     ) -> InboundRecordResult:
         """Stores incoming message audit record.
 
@@ -224,9 +296,12 @@ class WhatsAppService:
         msg_id = msg.get("id")
         try:
             if msg_id:
-                existing = db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                existing = (
+                    db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                    or db.query(WhatsAppInboxJob.id).filter(WhatsAppInboxJob.message_id == msg_id).first()
+                )
                 if existing:
-                    log.info("DB dedup check: message_id %s already exists in whatsapp_messages", msg_id)
+                    log.info("DB dedup check: message_id %s already exists in whatsapp_messages or inbox", msg_id)
                     return InboundRecordResult.DUPLICATE
 
             norm = normalize_incoming_message(msg)
@@ -259,12 +334,22 @@ class WhatsAppService:
                 created_at=datetime.utcnow(),
             )
             db.add(inbound_audit)
+            if queue_payload is not None:
+                db.add(WhatsAppInboxJob(
+                    message_id=norm.message_id, phone_number=phone_number,
+                    payload_json=json.dumps(queue_payload, ensure_ascii=False), status="pending",
+                ))
             db.commit()
             return InboundRecordResult.RECORDED
         except IntegrityError:
             db.rollback()
-            log.info("Concurrent duplicate message_id %s blocked by unique constraint", msg_id)
-            return InboundRecordResult.DUPLICATE
+            if msg_id and (
+                db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                or db.query(WhatsAppInboxJob.id).filter(WhatsAppInboxJob.message_id == msg_id).first()
+            ):
+                return InboundRecordResult.DUPLICATE
+            # A concurrent subscriber insert is not proof this message was saved.
+            return InboundRecordResult.FAILED
         except (OperationalError, DBAPIError) as e:
             db.rollback()
             log.error("Database operational/connection failure recording inbound message %s: %s", msg_id, e)
@@ -343,9 +428,110 @@ class WhatsAppService:
             image_id = norm.image_id
             mime_type = norm.mime_type or "image/jpeg"
 
+            # Voice notes use the same routing and conversation history as text.
+            if msg_type == "audio" and norm.media_id:
+                from services.chat.stt_service import transcribe
+                try:
+                    audio, audio_mime = await whatsapp_client.download_media(
+                        norm.media_id, sender_phone_number_id=sender_phone_number_id,
+                    )
+                    if audio_mime.split(";")[0].strip() not in {
+                        "audio/ogg", "audio/mpeg", "audio/mp4", "audio/aac",
+                        "audio/amr", "audio/wav", "audio/webm",
+                    }:
+                        raise ValueError("Unsupported voice media type")
+                    result = await asyncio.wait_for(transcribe(
+                        audio, filename="voice.ogg", content_type=audio_mime,
+                        language=language if not is_first_time_user else "auto",
+                    ), timeout=45)
+                    if not result.transcript.strip():
+                        raise ValueError("Empty transcript")
+                    norm = normalize_incoming_message({
+                        "id": norm.message_id, "type": "text",
+                        "text": {"body": result.transcript},
+                    })
+                    user_text = norm.text
+                    msg_type = "text"
+                except Exception:
+                    log.warning("WhatsApp voice transcription unavailable")
+                    notice = ("आवाज़ समझ नहीं आई या वॉइस सेवा उपलब्ध नहीं है। कृपया दोबारा रिकॉर्ड करें या लिखकर भेजें।"
+                              if language == "hi" else
+                              "I could not transcribe that voice note. Please record it again or send your question as text.")
+                    await self._send_text(phone_number, notice, db, sender_phone_number_id=sender_phone_number_id)
+                    return
+
+            user_text = _sanitize_user_text(user_text)
+
             # 2. Retrieve conversation state from multi-tier state manager
             current_state, ctx, is_expired = await state_manager.get_state(phone_number, db=db)
             state_before = current_state.value if hasattr(current_state, "value") else str(current_state)
+            farmer_ctx = _build_farmer_context(wa_user, ctx, db)
+
+            # Handle shared GPS location (for equipment rental or farm advisory)
+            if msg_type == "location" and norm.latitude is not None and norm.longitude is not None:
+                await state_manager.set_state(
+                    phone_number,
+                    current_state if current_state != WhatsAppState.NEW_USER else WhatsAppState.MAIN_MENU,
+                    {"location_coords": {"lat": norm.latitude, "lon": norm.longitude, "name": norm.location_name}},
+                    db=db,
+                )
+                loc_ack = (
+                    f"लोकेशन प्राप्त हुई ({norm.location_name or f'{norm.latitude:.4f}, {norm.longitude:.4f}'})। अब आप अपना प्रश्न या उपकरण खोज लिख सकते हैं।"
+                    if language == "hi" else
+                    f"Location received ({norm.location_name or f'{norm.latitude:.4f}, {norm.longitude:.4f}'}). You can now search nearby equipment or ask your farming question."
+                )
+                await self._send_text(phone_number, loc_ack, db, sender_phone_number_id=sender_phone_number_id)
+                _persist_turn_metric(db, phone_number, language, msg_type, "location_saved", "location_handler", (time.time() - turn_start) * 1000, message_id=norm.message_id)
+                return
+
+            # Handle uploaded document (e.g. Soil Health Card / agri document)
+            if msg_type == "document" and norm.media_id:
+                try:
+                    doc_bytes, doc_mime = await whatsapp_client.download_media(
+                        norm.media_id, sender_phone_number_id=sender_phone_number_id,
+                    )
+                    if len(doc_bytes) > 10 * 1024 * 1024:
+                        raise ValueError("Document exceeds 10 MB limit")
+                    clean_mime = doc_mime.split(";")[0].strip().lower()
+                    if clean_mime.startswith("image/"):
+                        import base64
+                        b64 = base64.b64encode(doc_bytes).decode("ascii")
+                        doc_prompt = norm.caption or "Please analyze this agricultural document or soil report and explain the key details clearly."
+                        answer = await answer_agricultural_question(
+                            question=doc_prompt, phone_number=phone_number, language=language,
+                            db=db, image_base64=b64, farmer_context=farmer_ctx, user_id=wa_user.user_id,
+                        )
+                    else:
+                        doc_prompt = (
+                            f"The farmer uploaded a document ({clean_mime}). Caption: {norm.caption or 'None'}. "
+                            "Explain what documents KisaanBuddy can analyze (clear photo of Soil Health Card, fertilizer label, or leaf) "
+                            "and invite them to send a clear image or type the soil test values."
+                        )
+                        answer = await answer_agricultural_question(
+                            question=doc_prompt, phone_number=phone_number, language=language,
+                            db=db, farmer_context=farmer_ctx, user_id=wa_user.user_id,
+                        )
+                    await self._send_text(phone_number, answer, db, sender_phone_number_id=sender_phone_number_id)
+                    _persist_turn_metric(db, phone_number, language, msg_type, "document_analysis", "document_handler", (time.time() - turn_start) * 1000, message_id=norm.message_id)
+                    return
+                except Exception:
+                    log.warning("WhatsApp document processing failed")
+                    err_doc = (
+                        "दस्तावेज़ पढ़ा नहीं जा सका। कृपया स्पष्ट फोटो भेजें या मान लिखकर भेजें।"
+                        if language == "hi" else
+                        "Could not process that document. Please send a clear photo of the Soil Health Card or type the values."
+                    )
+                    await self._send_text(phone_number, err_doc, db, sender_phone_number_id=sender_phone_number_id)
+                    return
+
+            # Script detection is a hint; an explicit preference takes precedence.
+            if user_text and not norm.menu_selection and not norm.global_command and not ctx.get("language_explicit") and len(user_text.strip()) >= 8:
+                from services.chat.language_detect import detect_language
+                detected = detect_language(user_text)
+                if detected != "en":
+                    language = detected
+                    wa_user.language = language
+                    db.commit()
 
             # 3. Universal Global Commands (bypass current state)
             global_cmd = norm.global_command
@@ -483,25 +669,22 @@ class WhatsAppService:
                     )
                     return
 
-            # 4. Handle Session Expiration
+            # Expired navigation state must not discard a farmer's actual message.
             if is_expired:
-                handler_invoked = "session_expired"
-                await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
-                expired_notice = get_text("session_expired", language)
-                await self._send_text(phone_number, expired_notice, db, sender_phone_number_id=sender_phone_number_id)
-                await self._send_menu(phone_number, language, db, sender_phone_number_id=sender_phone_number_id)
-                record_whatsapp_turn(
-                    message_id=norm.message_id,
-                    phone_number=phone_number,
-                    phone_number_id=sender_phone_number_id,
-                    message_type=msg_type,
-                    normalized_action="expired",
-                    state_before=state_before,
-                    state_after=WhatsAppState.MAIN_MENU.value,
-                    handler_invoked=handler_invoked,
-                    duration_ms=(time.time() - turn_start) * 1000,
-                )
-                return
+                current_state = WhatsAppState.MAIN_MENU
+                await state_manager.set_state(phone_number, current_state, db=db)
+
+            if current_state == WhatsAppState.NEW_USER and msg_type == "image":
+                current_state = WhatsAppState.MAIN_MENU
+                await state_manager.set_state(phone_number, current_state, db=db)
+
+            if current_state == WhatsAppState.NEW_USER and user_text.strip() and not norm.menu_selection and not detect_language_choice(user_text):
+                from services.chat.language_detect import detect_language
+                language = detect_language(user_text)
+                wa_user.language = language
+                db.commit()
+                current_state = WhatsAppState.AGRICULTURAL_QUESTION
+                await state_manager.set_state(phone_number, current_state, db=db)
 
             # 5. Language Selection State
             if current_state in (WhatsAppState.NEW_USER, WhatsAppState.LANGUAGE_SELECTION):
@@ -516,7 +699,7 @@ class WhatsAppService:
                     await state_manager.set_state(
                         phone_number,
                         WhatsAppState.MAIN_MENU,
-                        {"language": selected_lang},
+                        {"language": selected_lang, "language_explicit": True},
                         db=db,
                     )
                     conf_msg = get_text("language_updated", selected_lang)
@@ -553,6 +736,8 @@ class WhatsAppService:
 
             # Check if input resolves to any menu selection regardless of current state
             menu_choice = norm.menu_selection
+            if current_state in (WhatsAppState.AGRICULTURAL_QUESTION, WhatsAppState.CROP_DOCTOR_RESULT) and norm.message_type == "text":
+                menu_choice = None
 
             # 6. Specific State Handlers
 
@@ -612,11 +797,17 @@ class WhatsAppService:
                     )
                     return
 
-            # 6.2 AGRICULTURAL QUESTION
-            if current_state == WhatsAppState.AGRICULTURAL_QUESTION:
+            # 6.2 AGRICULTURAL QUESTION / MARKETPLACE / RENTAL / BOOKINGS
+            if current_state in (
+                WhatsAppState.AGRICULTURAL_QUESTION,
+                WhatsAppState.CROP_DOCTOR_RESULT,
+                WhatsAppState.MARKETPLACE_SEARCH,
+                WhatsAppState.EQUIPMENT_RENTAL,
+                WhatsAppState.MY_BOOKINGS,
+            ) and msg_type != "image":
                 if menu_choice and menu_choice not in ("guidance", "agriculture_question"):
                     handler_invoked = f"switch_to_{menu_choice}"
-                    await self._handle_menu_choice(menu_choice, phone_number, language, db, sender_phone_number_id=sender_phone_number_id)
+                    await self._handle_menu_choice(menu_choice, phone_number, language, db, sender_phone_number_id=sender_phone_number_id, wa_user=wa_user)
                     return
 
                 handler_invoked = "agri_question_answered"
@@ -624,8 +815,12 @@ class WhatsAppService:
                     question=user_text,
                     phone_number=phone_number,
                     language=language,
+                    db=db,
+                    farmer_context=farmer_ctx,
+                    user_id=wa_user.user_id,
                 )
                 await self._send_text(phone_number, answer, db, sender_phone_number_id=sender_phone_number_id)
+                _persist_turn_metric(db, phone_number, language, msg_type, current_state.value.lower(), handler_invoked, (time.time() - turn_start) * 1000, message_id=norm.message_id)
                 record_whatsapp_turn(
                     message_id=norm.message_id,
                     phone_number=phone_number,
@@ -633,11 +828,51 @@ class WhatsAppService:
                     message_type=msg_type,
                     normalized_action="agri_question_answered",
                     state_before=state_before,
-                    state_after=WhatsAppState.AGRICULTURAL_QUESTION.value,
+                    state_after=current_state.value,
                     handler_invoked=handler_invoked,
                     duration_ms=(time.time() - turn_start) * 1000,
                 )
                 return
+
+            # 6.2b SECURE ACCOUNT LINKING (OTP Verification — never auto-link by phone number)
+            if current_state == WhatsAppState.ACCOUNT_LINKING:
+                if menu_choice:
+                    await self._handle_menu_choice(menu_choice, phone_number, language, db, sender_phone_number_id=sender_phone_number_id, wa_user=wa_user)
+                    return
+                raw_val = user_text.strip()
+                pending_uid = ctx.get("link_pending_user_id")
+                pending_otp = ctx.get("link_otp_code")
+                if pending_uid and pending_otp and raw_val.isdigit() and len(raw_val) == 6:
+                    if raw_val == str(pending_otp):
+                        wa_user.user_id = int(pending_uid)
+                        db.commit()
+                        await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, {"link_pending_user_id": None, "link_otp_code": None}, db=db)
+                        ok_msg = "आपका KisaanBuddy वेबसाइट अकाउंट सफलतापूर्वक लिंक हो गया है।" if language == "hi" else "Your KisaanBuddy website account has been securely linked."
+                        await self._send_text(phone_number, ok_msg, db, sender_phone_number_id=sender_phone_number_id)
+                    else:
+                        bad_msg = "गलत OTP। कृपया सही 6-अंकों का कोड भेजें या 'menu' लिखें।" if language == "hi" else "Incorrect code. Please enter the 6-digit verification code or type 'menu'."
+                        await self._send_text(phone_number, bad_msg, db, sender_phone_number_id=sender_phone_number_id)
+                    return
+                else:
+                    target_user = db.query(User).filter(User.email == raw_val.lower()).first()
+                    if not target_user:
+                        not_found = "इस ईमेल से कोई KisaanBuddy अकाउंट नहीं मिला। कृपया अपना पंजीकृत ईमेल भेजें या 'menu' लिखें।" if language == "hi" else "No KisaanBuddy account found for that email. Please send your registered email address or type 'menu'."
+                        await self._send_text(phone_number, not_found, db, sender_phone_number_id=sender_phone_number_id)
+                        return
+                    import secrets
+                    from db.models import Notification
+                    code = f"{secrets.randbelow(900000) + 100000}"
+                    db.add(Notification(
+                        user_id=target_user.id,
+                        title="WhatsApp Account Link Verification Code",
+                        message=f"Your KisaanBuddy WhatsApp verification code is {code}. Share this only if you requested linking.",
+                        category="security",
+                    ))
+                    db.commit()
+                    await state_manager.set_state(phone_number, WhatsAppState.ACCOUNT_LINKING, {"link_pending_user_id": target_user.id, "link_otp_code": code}, db=db)
+                    sent_msg = "आपके KisaanBuddy वेबसाइट नोटिफिकेशन में 6-अंकों का सत्यापन कोड भेजा गया है। कृपया वह कोड यहाँ भेजें।" if language == "hi" else "A 6-digit verification code has been sent to your KisaanBuddy website notifications. Please reply with that code to complete linking."
+                    await self._send_text(phone_number, sent_msg, db, sender_phone_number_id=sender_phone_number_id)
+                    return
 
             # 6.3 WEATHER — WAITING FOR LOCATION
             if current_state == WhatsAppState.WEATHER_WAITING_FOR_LOCATION:
@@ -728,10 +963,22 @@ class WhatsAppService:
                 )
                 return
 
+            # 6.5b Account linking trigger
+            if user_text and user_text.strip().lower() in ("link", "link account", "account link", "अकाउंट लिंक"):
+                await state_manager.set_state(phone_number, WhatsAppState.ACCOUNT_LINKING, db=db)
+                link_prompt = (
+                    "अपने KisaanBuddy वेबसाइट अकाउंट को सुरक्षित रूप से लिंक करने के लिए कृपया अपना पंजीकृत ईमेल पता भेजें।"
+                    if language == "hi" else
+                    "To securely link your KisaanBuddy website account, please reply with your registered email address."
+                )
+                await self._send_text(phone_number, link_prompt, db, sender_phone_number_id=sender_phone_number_id)
+                return
+
             # 6.6 MAIN MENU / GENERAL DISPATCH
             if menu_choice:
                 handler_invoked = f"handle_menu_{menu_choice}"
-                await self._handle_menu_choice(menu_choice, phone_number, language, db, sender_phone_number_id=sender_phone_number_id)
+                await self._handle_menu_choice(menu_choice, phone_number, language, db, sender_phone_number_id=sender_phone_number_id, wa_user=wa_user)
+                _persist_turn_metric(db, phone_number, language, msg_type, f"menu_{menu_choice}", handler_invoked, (time.time() - turn_start) * 1000, message_id=norm.message_id)
                 record_whatsapp_turn(
                     message_id=norm.message_id,
                     phone_number=phone_number,
@@ -756,6 +1003,7 @@ class WhatsAppService:
                     db=db,
                     sender_phone_number_id=sender_phone_number_id,
                 )
+                _persist_turn_metric(db, phone_number, language, msg_type, "crop_doctor_image", handler_invoked, (time.time() - turn_start) * 1000, message_id=norm.message_id)
                 record_whatsapp_turn(
                     message_id=norm.message_id,
                     phone_number=phone_number,
@@ -770,15 +1018,19 @@ class WhatsAppService:
                 return
 
             # Natural language farming question asked on main menu
-            if len(user_text.split()) >= 3 or "?" in user_text:
+            if user_text.strip():
                 handler_invoked = "main_menu_agri_question"
                 answer = await answer_agricultural_question(
                     question=user_text,
                     phone_number=phone_number,
                     language=language,
+                    db=db,
+                    farmer_context=farmer_ctx,
+                    user_id=wa_user.user_id,
                 )
                 await self._send_text(phone_number, answer, db, sender_phone_number_id=sender_phone_number_id)
                 await state_manager.set_state(phone_number, WhatsAppState.AGRICULTURAL_QUESTION, db=db)
+                _persist_turn_metric(db, phone_number, language, msg_type, "natural_language_ai", handler_invoked, (time.time() - turn_start) * 1000, message_id=norm.message_id)
                 record_whatsapp_turn(
                     message_id=norm.message_id,
                     phone_number=phone_number,
@@ -831,49 +1083,81 @@ class WhatsAppService:
         language: str,
         db: Session,
         sender_phone_number_id: Optional[str] = None,
+        wa_user: Optional[WhatsAppUser] = None,
     ) -> None:
-        """Dispatches action for selected menu option (1 to 7)."""
-        frontend_base = (settings.FRONTEND_BASE_URL or "https://www.kisaanbuddy.com").rstrip("/")
+        """Dispatches action for selected menu option (1 to 6)."""
+        frontend_base = (settings.FRONTEND_BASE_URL or "https://kisaanbuddy.in").rstrip("/")
         if "localhost" in frontend_base and not settings.DEBUG:
-            frontend_base = "https://www.kisaanbuddy.com"
+            frontend_base = "https://kisaanbuddy.in"
 
-        if choice in ("crop_doctor", "1"):
-            await state_manager.set_state(phone_number, WhatsAppState.CROP_DOCTOR_WAITING_FOR_IMAGE, db=db)
-            prompt = get_text("crop_doctor_prompt", language)
-            await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
-
-        elif choice in ("guidance", "agriculture_question", "2"):
+        if choice in ("guidance", "agriculture_question", "1"):
             await state_manager.set_state(phone_number, WhatsAppState.AGRICULTURAL_QUESTION, db=db)
             prompt = get_text("agri_question_prompt", language)
             await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
 
-        elif choice in ("weather", "3"):
-            await state_manager.set_state(phone_number, WhatsAppState.WEATHER_WAITING_FOR_LOCATION, db=db)
-            token = generate_secure_link_token(phone_number, action="weather")
-            weather_url = f"{frontend_base}/weather?token={token}"
-            prompt = get_text("weather_prompt", language, url=weather_url)
+        elif choice in ("marketplace", "buy_products", "2"):
+            await state_manager.set_state(phone_number, WhatsAppState.MARKETPLACE_SEARCH, db=db)
+            token = generate_secure_link_token(phone_number, action="marketplace")
+            mp_url = f"{frontend_base}/marketplace?token={token}"
+            prompt = get_text("marketplace_prompt", language, url=mp_url)
             await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
 
-        elif choice in ("mandi", "4"):
-            await state_manager.set_state(phone_number, WhatsAppState.MANDI_WAITING_FOR_COMMODITY, db=db)
-            token = generate_secure_link_token(phone_number, action="mandi")
-            mandi_url = f"{frontend_base}/mandi?token={token}"
-            prompt = get_text("mandi_prompt", language, url=mandi_url)
+        elif choice in ("rental", "rent_equipment", "3"):
+            await state_manager.set_state(phone_number, WhatsAppState.EQUIPMENT_RENTAL, db=db)
+            token = generate_secure_link_token(phone_number, action="rental")
+            rent_url = f"{frontend_base}/marketplace?tab=equipment&token={token}"
+            prompt = get_text("rental_prompt", language, url=rent_url)
             await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
 
-        elif choice in ("schemes", "5"):
-            await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
-            token = generate_secure_link_token(phone_number, action="schemes")
-            schemes_url = f"{frontend_base}/schemes?token={token}"
-            msg = get_text("schemes_info", language, url=schemes_url)
-            await self._send_text(phone_number, msg, db, sender_phone_number_id=sender_phone_number_id)
+        elif choice in ("crop_doctor", "4"):
+            await state_manager.set_state(phone_number, WhatsAppState.CROP_DOCTOR_WAITING_FOR_IMAGE, db=db)
+            prompt = get_text("crop_doctor_prompt", language)
+            await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
+
+        elif choice in ("bookings", "my_bookings", "5"):
+            await state_manager.set_state(phone_number, WhatsAppState.MY_BOOKINGS, db=db)
+            from services.chat.tools import _tool_get_my_bookings
+            uid = wa_user.user_id if wa_user else None
+            res = await _tool_get_my_bookings(phone_number=phone_number, user_id=uid)
+            bookings = res.get("bookings", [])
+            if not bookings:
+                empty_msg = (
+                    "आपकी अभी कोई सक्रिय बुकिंग नहीं है। उपकरण किराए पर लेने के लिए '3' चुनें या लिखकर बताएं।"
+                    if language == "hi" else
+                    "You have no active bookings yet. Reply with '3' or tell me what equipment you'd like to rent."
+                )
+                await self._send_text(phone_number, empty_msg, db, sender_phone_number_id=sender_phone_number_id)
+            else:
+                lines = ["Your recent booking requests:" if language != "hi" else "आपकी हाल की बुकिंग:"]
+                for b in bookings[:5]:
+                    lines.append(f"- {b['booking_reference']}: {b['title']} ({b['status']})")
+                lines.append(
+                    "\nTo cancel a pending request, reply with e.g. 'Cancel #INQ-<id>'."
+                    if language != "hi" else
+                    "\nपेंडिंग बुकिंग रद्द करने के लिए लिखें: 'Cancel #INQ-<id>'।"
+                )
+                await self._send_text(phone_number, "\n".join(lines), db, sender_phone_number_id=sender_phone_number_id)
 
         elif choice in ("support", "6"):
             await state_manager.set_state(phone_number, WhatsAppState.HUMAN_SUPPORT, db=db)
             prompt = get_text("support_prompt", language)
             await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
 
-        elif choice in ("website", "7"):
+        elif choice == "mandi":
+            await state_manager.set_state(phone_number, WhatsAppState.MANDI_WAITING_FOR_COMMODITY, db=db)
+            token = generate_secure_link_token(phone_number, action="mandi")
+            mandi_url = f"{frontend_base}/mandi?token={token}"
+            prompt = get_text("mandi_prompt", language, url=mandi_url)
+            await self._send_text(phone_number, prompt, db, sender_phone_number_id=sender_phone_number_id)
+
+        elif choice == "schemes":
+            await state_manager.set_state(phone_number, WhatsAppState.AGRICULTURAL_QUESTION, db=db)
+            token = generate_secure_link_token(phone_number, action="schemes")
+            schemes_url = f"{frontend_base}/schemes?token={token}"
+            msg = get_text("schemes_info", language, url=schemes_url)
+            await self._send_text(phone_number, msg, db, sender_phone_number_id=sender_phone_number_id)
+
+        elif choice == "website":
             await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
             token = generate_secure_link_token(phone_number, action="website")
             web_url = f"{frontend_base}/?token={token}"
@@ -903,20 +1187,22 @@ class WhatsAppService:
                 image_id,
                 sender_phone_number_id=sender_phone_number_id,
             )
-            res = await process_crop_doctor_image(
-                image_bytes=img_bytes,
-                mime_type=downloaded_mime or mime_type,
-                phone_number=phone_number,
-                db=db,
-                language=language,
+            from services.whatsapp.crop_doctor_handler import validate_crop_image
+            import base64
+            valid, _ = validate_crop_image(img_bytes, downloaded_mime)
+            if not valid:
+                await self._send_text(phone_number, get_text("crop_doctor_invalid_image", language), db,
+                                      sender_phone_number_id=sender_phone_number_id)
+                return
+            # Gemini describes visible symptoms; it is not a validated disease classifier.
+            # No checkpoint is certified for field diagnosis by this integration.
+            answer = await answer_agricultural_question(
+                question="Describe only visible crop symptoms, explain uncertainty, and ask for missing crop, age, district and symptom timing.",
+                phone_number=phone_number, language=language, db=db,
+                image_base64="data:" + downloaded_mime.split(";")[0] + ";base64," + base64.b64encode(img_bytes).decode("ascii"),
             )
-            await self._send_text(phone_number, res["message"], db, sender_phone_number_id=sender_phone_number_id)
-            await state_manager.set_state(
-                phone_number,
-                WhatsAppState.CROP_DOCTOR_RESULT,
-                {"last_diagnosis_id": res.get("diagnosis_id")},
-                db=db,
-            )
+            await self._send_text(phone_number, answer, db, sender_phone_number_id=sender_phone_number_id)
+            await state_manager.set_state(phone_number, WhatsAppState.CROP_DOCTOR_RESULT, db=db)
         except Exception as exc:
             log.exception("Crop Doctor processing error for %s: %s", phone_number, exc)
             err_msg = get_text("crop_doctor_inference_error", language)
@@ -933,185 +1219,33 @@ class WhatsAppService:
         lon: Optional[float] = None,
     ) -> None:
         """Processes location string or coordinates and provides real weather and farming advisory."""
-        frontend_base = (settings.FRONTEND_BASE_URL or "https://www.kisaanbuddy.com").rstrip("/")
-        if "localhost" in frontend_base and not settings.DEBUG:
-            frontend_base = "https://www.kisaanbuddy.com"
-
-        token = generate_secure_link_token(phone_number, action="weather")
-        clean_loc = query_location.strip()
-
-        try:
-            if not weather_orchestrator.providers:
-                await weather_orchestrator.startup()
-
-            loc_name = clean_loc
-            current = None
-
-            if lat is not None and lon is not None:
-                try:
-                    current = await weather_orchestrator.get_current(lat, lon)
-                    loc_name = f"Location ({lat:.2f}, {lon:.2f})"
-                except Exception as loc_err:
-                    log.warning("Direct coordinate weather lookup failed for (%s, %s): %s", lat, lon, loc_err)
-
-            if current is None and clean_loc:
-                hits = await weather_orchestrator.search(clean_loc, limit=1)
-                if hits:
-                    hit = hits[0]
-                    lat, lon = hit.latitude, hit.longitude
-                    loc_name = f"{hit.name}, {hit.region or hit.country}"
-                    current = await weather_orchestrator.get_current(lat, lon)
-
-            if current:
-                data = current.payload
-                temp = data.get("temp_c", 25)
-                humidity = data.get("humidity", 60)
-                wind = data.get("wind_kph", 10)
-                condition = data.get("condition", {}).get("text", "Clear / Part-cloudy")
-                rain_prob = data.get("rain_prob", 10)
-
-                # Practical agronomic advisory
-                if rain_prob > 50:
-                    advisory = (
-                        "🌧️ Heavy rain expected: Postpone chemical spraying and foliar applications. "
-                        "Clear drainage channels in low-lying crop beds to prevent waterlogging."
-                        if language == "en" else
-                        "🌧️ बारिश की संभावना: कीटनाशक और खाद का छिड़काव अभी रोकें। खेतों में जल निकासी की व्यवस्था सुनिश्चित करें।"
-                        if language == "hi" else
-                        "🌧️ ಮಳೆಯ ಸಾಧ್ಯತೆ: ಕೀಟನಾಶಕ ಸಿಂಪಡಣೆಯನ್ನು ಮುಂದೂಡಿ. ನೀರು ನಿಲ್ಲದಂತೆ ಕಾಲುವೆಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ."
-                    )
-                elif temp > 35:
-                    advisory = (
-                        "☀️ High temperature alert: Schedule light irrigation in early morning or evening. "
-                        "Mulch around sensitive vegetable crops to preserve soil moisture."
-                        if language == "en" else
-                        "☀️ तेज धूप व गर्मी: सुबह या शाम के समय हल्की सिंचाई करें। मिट्टी की नमी बनाए रखने के लिए मल्चिंग करें।"
-                        if language == "hi" else
-                        "☀️ ತೀವ್ರ ತಾಪಮಾನ: ಮುಂಜಾನೆ ಅಥವಾ ಸಂಜೆ ವೇಳೆ ನೀರಾವರಿ ಮಾಡಿ. ಮಣ್ಣಿನ ತೇವಾಂಶ ಕಾಪಾಡಲು ಕ್ರಮ ವಹಿಸಿ."
-                    )
-                elif wind > 25:
-                    advisory = (
-                        "💨 Strong winds alert: Avoid aerial or foliar spraying to prevent spray drift. "
-                        "Provide support stakes for tall crops like banana or tomato."
-                        if language == "en" else
-                        "💨 तेज हवाएं: स्प्रे का बहाव रोकने के लिए छिड़काव न करें। टमाटर, केले आदि फसलों को सहारा दें।"
-                        if language == "hi" else
-                        "💨 ಬಲವಾದ ಗಾಳಿ: ಸಿಂಪಡಣೆ ಕಾರ್ಯವನ್ನು ತಪ್ಪಿಸಿ. ಬಾಳೆ ಮತ್ತು ಟೊಮೆಟೊ ಬೆಳೆಗಳಿಗೆ ಆಧಾರ ನೀಡಿ."
-                    )
-                else:
-                    advisory = (
-                        "✅ Favorable conditions for normal farm operations, weeding, and nutrient applications."
-                        if language == "en" else
-                        "✅ खेत के सामान्य कार्यों, निराई-गुड़ाई और पोषण प्रबंधन के लिए मौसम अनुकूल है।"
-                        if language == "hi" else
-                        "✅ ಸಾಮಾನ್ಯ ಕೃಷಿ ಕಾರ್ಯಗಳು, ಕಳೆ ಕೀಳುವುದು ಮತ್ತು ರಸಗೊಬ್ಬರ ಹಾಕಲು ಹವಾಮಾನ ಅನುಕೂಲಕರವಾಗಿದೆ."
-                    )
-
-                weather_url = f"{frontend_base}/weather?token={token}&lat={lat}&lon={lon}"
-                reply = get_text(
-                    "weather_info",
-                    language,
-                    location=loc_name,
-                    condition=condition,
-                    temp=temp,
-                    rain_prob=rain_prob,
-                    humidity=humidity,
-                    wind_kph=wind,
-                    advisory=advisory,
-                    url=weather_url,
-                )
-                await self._send_text(phone_number, reply, db, sender_phone_number_id=sender_phone_number_id)
-                await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
-                return
-
-        except Exception as exc:
-            log.warning("Weather search failed for %s: %s", clean_loc, exc)
-
-        weather_url = f"{frontend_base}/weather?token={token}"
-        msg = get_text("weather_fallback", language, url=weather_url)
-        await self._send_text(phone_number, msg, db, sender_phone_number_id=sender_phone_number_id)
+        from services.chat.tools import _tool_get_weather
+        data = await _tool_get_weather(lat=lat, lon=lon, city=query_location.strip() or None)
+        if data.get("error"):
+            reply = ("ताज़ा मौसम जानकारी उपलब्ध नहीं है। कृपया जिला/शहर बताएं या बाद में कोशिश करें।"
+                     if language == "hi" else "Fresh weather information is unavailable. Please check your location or try again later.")
+        else:
+            location = data.get("location") or {}
+            lines = [f"{location.get('name', '')}, {location.get('region') or location.get('country') or ''}"]
+            for key, label, unit in (("temp_c", "Temperature", "°C"), ("humidity", "Humidity", "%"), ("wind_kph", "Wind", "km/h")):
+                if data.get(key) is not None:
+                    lines.append(f"{label}: {data[key]} {unit}")
+            if data.get("condition"):
+                lines.append(str(data["condition"]))
+            lines.extend([f"Source: {data['provider']} {data.get('source_url') or ''}", f"Observed: {data['observed_at']}",
+                          f"Retrieved: {data['fetched_at']}",
+                          "Rainfall forecast and field-specific agricultural advisory are unavailable in this observation."])
+            reply = "\n".join(lines)
+        await self._send_text(phone_number, reply, db, sender_phone_number_id=sender_phone_number_id)
         await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
 
-    async def _process_mandi_query(
-        self,
-        query_text: str,
-        phone_number: str,
-        language: str,
-        db: Session,
-        sender_phone_number_id: Optional[str] = None,
-    ) -> None:
-        """Searches real AGMARKNET records for matching commodity or market."""
-        frontend_base = (settings.FRONTEND_BASE_URL or "https://www.kisaanbuddy.com").rstrip("/")
-        if "localhost" in frontend_base and not settings.DEBUG:
-            frontend_base = "https://www.kisaanbuddy.com"
-
-        token = generate_secure_link_token(phone_number, action="mandi")
-        clean_q = query_text.strip().lower()
-
-        # 1. Search database records
-        records = (
-            db.query(MarketPriceRecord)
-            .filter(
-                or_(
-                    func.lower(MarketPriceRecord.commodity).contains(clean_q),
-                    func.lower(MarketPriceRecord.market_center).contains(clean_q),
-                    func.lower(MarketPriceRecord.district).contains(clean_q),
-                )
-            )
-            .order_by(desc(MarketPriceRecord.arrival_date), desc(MarketPriceRecord.id))
-            .limit(3)
-            .all()
+    async def _process_mandi_query(self, query_text, phone_number, language, db, sender_phone_number_id=None):
+        # Natural language resolves commodity/location and invokes the real read-only tool.
+        answer = await answer_agricultural_question(
+            question=query_text, phone_number=phone_number, language=language, db=db,
         )
-
-        # 2. Fallback to INITIAL_MARKET_PRICES verified catalog if DB has no matches
-        matched_catalog: List[Dict[str, Any]] = []
-        if not records:
-            for item in INITIAL_MARKET_PRICES:
-                comm = item.get("commodity", "").lower()
-                mkt = item.get("market", "").lower()
-                dist = item.get("district", "").lower()
-                if clean_q in comm or clean_q in mkt or clean_q in dist:
-                    matched_catalog.append(item)
-                    if len(matched_catalog) >= 3:
-                        break
-
-        if records:
-            lines = []
-            for r in records:
-                p_date = r.arrival_date.strftime("%d-%m-%Y") if r.arrival_date else "Recent"
-                lines.append(
-                    f"• *{r.commodity}* ({r.market_center}, {r.district})\n"
-                    f"  Modal Price: ₹{int(r.modal_price):,} / Quintal\n"
-                    f"  Range: ₹{int(r.min_price):,} – ₹{int(r.max_price):,}\n"
-                    f"  Date: {p_date} (AGMARKNET verified)"
-                )
-            records_text = "\n\n".join(lines)
-            mandi_url = f"{frontend_base}/mandi?token={token}"
-            reply = get_text("mandi_info", language, records_text=records_text, url=mandi_url)
-            await self._send_text(phone_number, reply, db, sender_phone_number_id=sender_phone_number_id)
-            await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
-            return
-        elif matched_catalog:
-            lines = []
-            for m in matched_catalog:
-                lines.append(
-                    f"• *{m.get('commodity')}* ({m.get('market')}, {m.get('district')})\n"
-                    f"  Modal Price: ₹{int(m.get('modal_price', 0)):,} / Quintal\n"
-                    f"  Range: ₹{int(m.get('min_price', 0)):,} – ₹{int(m.get('max_price', 0)):,}\n"
-                    f"  Date: {m.get('price_date', 'Recent')} (AGMARKNET verified)"
-                )
-            records_text = "\n\n".join(lines)
-            mandi_url = f"{frontend_base}/mandi?token={token}"
-            reply = get_text("mandi_info", language, records_text=records_text, url=mandi_url)
-            await self._send_text(phone_number, reply, db, sender_phone_number_id=sender_phone_number_id)
-            await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
-            return
-
-        # No records found
-        mandi_url = f"{frontend_base}/mandi?token={token}"
-        msg = get_text("mandi_fallback", language, url=mandi_url)
-        await self._send_text(phone_number, msg, db, sender_phone_number_id=sender_phone_number_id)
-        await state_manager.set_state(phone_number, WhatsAppState.MAIN_MENU, db=db)
+        await self._send_text(phone_number, answer, db, sender_phone_number_id=sender_phone_number_id)
+        await state_manager.set_state(phone_number, WhatsAppState.AGRICULTURAL_QUESTION, db=db)
 
     async def _send_menu(
         self,
@@ -1154,6 +1288,8 @@ class WhatsAppService:
                     wamid = messages_list[0].get("id")
             self._record_outbound_message(phone_number, body_text, "interactive", wamid, db)
         except Exception as e:
+            if isinstance(e, WhatsAppAPIError) and e.status_code != 400:
+                raise
             log.warning("Interactive list delivery failed (%s); falling back to numbered text menu.", e)
             fallback_text = build_text_menu(language)
             await self._send_text(
@@ -1171,6 +1307,11 @@ class WhatsAppService:
         sender_phone_number_id: Optional[str] = None,
     ) -> None:
         """Sends outbound text message and records in audit database."""
+        if len(text) > 3500:
+            for offset in range(0, len(text), 3500):
+                await self._send_text(phone_number, text[offset:offset + 3500], db,
+                                      sender_phone_number_id=sender_phone_number_id)
+            return
         try:
             res = await whatsapp_client.send_text_message(
                 recipient_phone=phone_number,
@@ -1182,10 +1323,13 @@ class WhatsAppService:
                 messages_list = res.get("messages")
                 if messages_list and isinstance(messages_list, list) and len(messages_list) > 0:
                     wamid = messages_list[0].get("id")
+            if not wamid:
+                raise WhatsAppAPIError("Meta did not return a message ID", details={"delivery_uncertain": True})
             self._record_outbound_message(phone_number, text, "text", wamid, db)
         except Exception as e:
             log.warning("Failed sending outbound text to %s: %s", phone_number, e)
             self._record_outbound_message(phone_number, text, "text", None, db, error=str(e))
+            raise
 
     def _record_outbound_message(
         self,
@@ -1198,7 +1342,7 @@ class WhatsAppService:
     ) -> None:
         """Records outbound message and tracks estimated pricing."""
         cost_eval = evaluate_message_cost(direction="outbound", category="service")
-        status = "failed" if error else "sent"
+        status = "failed" if error or not wamid else "sent"
 
         unique_wamid = wamid
         if unique_wamid:

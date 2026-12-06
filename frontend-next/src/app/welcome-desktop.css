@@ -1,0 +1,40 @@
+/* Only the requested welcome dialog changes on tablet and desktop. */
+@media (min-width: 768px) {
+  .kb-welcome-dialog { color:hsl(var(--foreground)); background:hsl(var(--card)); width:calc(100% - 64px); max-width:900px; max-height:calc(100dvh - 64px); padding:28px; border:1px solid hsl(var(--border)); border-radius:24px; margin:auto; overflow-y:auto; overscroll-behavior:contain; }
+  .kb-welcome-dialog::backdrop { background:rgb(10 25 17 / .55); }
+  .kb-welcome-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; position:sticky; top:-28px; padding:12px 0; background:hsl(var(--card)); z-index:1; }
+  .kb-welcome-heading h2 { font-size:26px; line-height:1.4; font-weight:750; }
+  .kb-welcome-dialog .kb-eyebrow { color:hsl(var(--primary)); font-size:12px; font-weight:700; letter-spacing:.08em; margin-bottom:6px; }
+  .kb-welcome-dialog .kb-icon-button { display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; border-radius:12px; }
+  .kb-welcome-dialog > p { margin:4px 0 20px; font-size:15px; line-height:1.65; color:hsl(var(--muted-foreground)); }
+  .kb-welcome-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .kb-welcome-grid a { display:flex; flex-direction:column; overflow:hidden; border:1px solid hsl(var(--border)); border-radius:18px; background:hsl(var(--card)); box-shadow:0 5px 20px rgb(0 0 0 / .04); }
+  .kb-welcome-dialog .kb-welcome-photo { display:block; width:100%; height:180px; object-fit:cover; background:hsl(var(--muted)); }
+  .kb-welcome-dialog .kb-welcome-content { display:flex; flex-direction:column; flex:1; gap:10px; padding:18px; }
+  .kb-welcome-dialog .kb-welcome-label strong { font-size:20px; line-height:1.4; }
+  .kb-welcome-dialog .kb-welcome-description { font-size:14px; font-weight:400; line-height:1.6; color:hsl(var(--muted-foreground)); }
+  .kb-welcome-dialog .kb-welcome-action { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:auto; padding-top:8px; color:hsl(var(--primary)); font-size:13px; font-weight:700; }
+  .kb-welcome-dialog .kb-welcome-label { display:flex; align-items:center; gap:8px; }
+  .kb-welcome-dialog .kb-welcome-whatsapp { display:flex; align-items:center; gap:14px; margin-top:18px; padding:18px; border:1px solid hsl(var(--primary) / .25); border-radius:18px; background:hsl(var(--primary) / .08); }
+  .kb-welcome-dialog .kb-welcome-whatsapp > svg { color:hsl(var(--primary)); flex-shrink:0; }
+  .kb-welcome-dialog .kb-welcome-whatsapp > div { flex:1; }
+  .kb-welcome-dialog .kb-welcome-whatsapp strong { font-size:16px; line-height:1.5; }
+  .kb-welcome-dialog .kb-welcome-whatsapp p { margin-top:4px; font-size:13px; line-height:1.6; color:hsl(var(--muted-foreground)); }
+  .kb-welcome-dialog .kb-welcome-whatsapp a { display:flex; justify-content:center; align-items:center; gap:8px; min-height:46px; padding:12px 16px; border-radius:12px; background:#166534; color:#fff; font-size:14px; font-weight:700; }
+  .kb-welcome-dialog .kb-welcome-credits { margin-top:16px; font-size:12px; line-height:1.6; color:hsl(var(--muted-foreground)); }
+  .kb-welcome-dialog .kb-welcome-credits summary { cursor:pointer; min-height:44px; display:flex; align-items:center; text-decoration:underline; }
+  .kb-welcome-dialog .kb-welcome-credits p { margin:6px 0; }
+  .kb-welcome-dialog .kb-welcome-credits li { margin:8px 0; }
+  .kb-welcome-dialog .kb-welcome-credits a { text-decoration:underline; }
+  .kb-welcome-grid svg { color:hsl(var(--primary)); flex-shrink:0; }
+  .kb-welcome-grid a:hover { background:hsl(var(--primary) / .06); border-color:hsl(var(--primary) / .4); }
+  .kb-welcome-dialog .kb-all-services { display:flex; align-items:center; justify-content:center; gap:10px; min-height:48px; margin:12px 0 6px; color:hsl(var(--primary)); font-weight:700; }
+  .kb-welcome-later { display:block; width:100%; min-height:48px; border:1px solid hsl(var(--border)); border-radius:12px; padding:10px; font-size:14px; }
+  .kb-welcome-dialog :focus-visible { outline:3px solid hsl(var(--primary)); outline-offset:2px; }
+  @keyframes kb-desktop-welcome { from { opacity:0; transform:translateY(12px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+  @keyframes kb-desktop-feature { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  .kb-welcome-dialog[open] { animation:kb-desktop-welcome 220ms ease-out both; }
+  .kb-welcome-dialog[open] .kb-welcome-grid a { animation:kb-desktop-feature 240ms ease-out both; }
+  .kb-welcome-dialog .kb-welcome-grid a:focus-visible { opacity:1; animation:none; }
+  @media (prefers-reduced-motion: reduce) { .kb-welcome-dialog,.kb-welcome-dialog * { animation:none !important; transition:none !important; } }
+}

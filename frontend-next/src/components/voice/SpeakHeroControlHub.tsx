@@ -14,7 +14,7 @@ import {
   X,
   TrendingUp,
   Bug,
-  CloudSun,
+  Sprout,
   Tractor,
   Users,
   Bot,
@@ -76,20 +76,20 @@ const SERVICES: FloatingService[] = [
     },
   },
   {
-    id: "weather",
-    nameHi: "मौसम व बारिश अलर्ट",
-    nameKn: "ಹವಾಮಾನ ಮತ್ತು ಮಳೆ",
-    nameEn: "Weather & Rain Alert",
-    emoji: "🌦️",
-    path: "/weather",
-    voiceSample: "Mausam batao",
-    icon: CloudSun,
+    id: "crop-predictor",
+    nameHi: "फसल सलाहकार",
+    nameKn: "ಬೆಳೆ ಸಲಹೆಗಾರ",
+    nameEn: "Crop Predictor",
+    emoji: "",
+    path: "/crop-predictor",
+    voiceSample: "Mere khet ke liye kaunsi fasal sahi hai?",
+    icon: Sprout,
     color: {
-      bg: "bg-sky-50 dark:bg-sky-950/40",
-      border: "border-sky-200 dark:border-sky-900/60",
-      text: "text-sky-700 dark:text-sky-300",
-      badge: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-      hover: "hover:border-sky-500 hover:shadow-sky-500/20",
+      bg: "bg-emerald-50 dark:bg-emerald-950/40",
+      border: "border-emerald-200 dark:border-emerald-900/60",
+      text: "text-emerald-700 dark:text-emerald-300",
+      badge: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+      hover: "hover:border-emerald-500 hover:shadow-emerald-500/20",
     },
   },
   {
@@ -494,20 +494,20 @@ export function SpeakHeroControlHub() {
       <button
         type="button"
         onClick={handleMainButtonClick}
-        aria-label={isListening ? "Stop listening" : "Speak / बोलें KisaanBuddy Voice"}
+        aria-label={isListening ? "Stop listening" : "Speak / बोलकर पूछें KisaanBuddy Voice"}
         title={
           isListening
             ? "Listening... Tap to stop"
-            : "Tap to Speak / बोलें or expand 6 KisaanBuddy services"
+            : "Tap to Speak / बोलकर पूछें or expand 6 KisaanBuddy services"
         }
-        className={`relative group inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-full text-sm sm:text-base font-bold shadow-md hover:shadow-xl transition-all duration-300 cursor-pointer active:scale-95 ${
+        className={`relative group inline-flex items-center justify-center gap-2 px-4 py-3 sm:px-5 sm:py-3.5 rounded-full text-xs sm:text-sm font-bold shadow-sm hover:shadow-md transition-all duration-300 cursor-pointer active:scale-95 ${
           isListening
             ? "bg-rose-600 text-white border-2 border-rose-400 ring-4 ring-rose-400/40 animate-pulse scale-105"
             : isSpeaking
             ? "bg-emerald-800 text-white border-2 border-emerald-400 ring-4 ring-emerald-400/40"
             : isExpanded
             ? "bg-emerald-800 text-white border-2 border-emerald-600 ring-2 ring-emerald-500/30"
-            : "bg-white dark:bg-stone-900 text-emerald-900 dark:text-emerald-300 border-2 border-emerald-600/40 dark:border-emerald-500/50 hover:border-emerald-600 shadow-[0_0_20px_rgba(16,185,129,0.25)] hover:scale-[1.02]"
+            : "bg-white dark:bg-stone-900 text-emerald-900 dark:text-emerald-300 border-2 border-emerald-600/50 dark:border-emerald-500/50 hover:border-emerald-600 shadow-sm hover:scale-[1.02]"
         }`}
       >
         {/* Subtle breathing ring when idle */}
@@ -517,7 +517,7 @@ export function SpeakHeroControlHub() {
 
         {/* Microphone Icon Badge */}
         <div
-          className={`relative w-7 h-7 rounded-full flex items-center justify-center transition-transform ${
+          className={`relative w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center transition-transform ${
             isListening
               ? "bg-white text-rose-600"
               : isExpanded
@@ -526,9 +526,9 @@ export function SpeakHeroControlHub() {
           }`}
         >
           {isListening ? (
-            <Square className="w-3.5 h-3.5 fill-current animate-pulse" />
+            <Square className="w-3 h-3 fill-current animate-pulse" />
           ) : (
-            <Mic className="w-4 h-4 stroke-[2.4]" />
+            <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.4]" />
           )}
         </div>
 
@@ -543,8 +543,8 @@ export function SpeakHeroControlHub() {
             : isKannada
             ? "ಮಾತನಾಡಿ / Speak"
             : isHindi
-            ? "बोलें / Voice"
-            : "Speak / बोलें"}
+            ? "बोलकर पूछें"
+            : "Speak / बोलकर पूछें"}
         </span>
 
         {/* Subtle Indicator Arrow/Dot */}

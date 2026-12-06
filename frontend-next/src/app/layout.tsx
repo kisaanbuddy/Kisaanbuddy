@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from 'next';
+import { Suspense } from 'react';
 import './globals.css';
+import './mobile-clean.css';
+import './welcome-desktop.css';
+import { MobileLayoutState } from '@/components/mobile/MobileLayoutState';
 import { Providers } from '@/components/Providers';
 import { Footer } from '@/components/Footer';
 import { AssistantGate } from '@/components/AssistantGate';
@@ -9,7 +13,7 @@ import Breadcrumbs from '@/components/Breadcrumbs';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { MobileMenuDrawer } from '@/components/navigation/MobileMenuDrawer';
 import { AppNavigationShell } from '@/components/navigation/AppNavigationShell';
-import { AnnouncementPopup } from '@/components/announcement/AnnouncementPopup';
+import { ResponsiveWelcome } from '@/components/mobile/MobileWelcome';
 import { WhatsAppFloatingButton } from '@/components/WhatsAppFloatingButton';
 import { CANONICAL_ORIGIN } from '@/lib/seo';
 
@@ -70,10 +74,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
-    { media: '(prefers-color-scheme: dark)',  color: '#ffffff' },
-  ],
+  themeColor: '#ffffff',
   width: 'device-width',
   initialScale: 1,
 };
@@ -82,11 +83,29 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="en"
-      className="light"
       suppressHydrationWarning
       style={{ '--font-sans': FONT_SANS, '--font-display': FONT_DISPLAY } as React.CSSProperties}
     >
       <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  var preference = localStorage.getItem('kisaanbuddy-theme');
+                  if (preference && preference !== 'light' && preference !== 'dark') {
+                    localStorage.setItem('kisaanbuddy-theme', 'light');
+                  }
+                  var isDark = preference === 'dark';
+                  document.documentElement.classList.toggle('dark', isDark);
+                  document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+                  var themeColor = document.querySelector('meta[name="theme-color"]');
+                  if (themeColor) themeColor.setAttribute('content', isDark ? '#101814' : '#ffffff');
+                } catch (e) {}
+              })();
+            `,
+          }}
+        />
         <script
           async
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7054228358838096"
@@ -150,14 +169,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             __html: `
               (function() {
                 try {
-                  localStorage.removeItem('kisaanbuddy_lang');
-                  localStorage.removeItem('KisaanBuddy_lang');
-                  localStorage.removeItem('krishi_lang');
-                  document.cookie = 'kisaanbuddy_lang=; Path=/; Max-Age=0; SameSite=Lax';
-
+                  var preferredLang = localStorage.getItem('kisaanbuddy_preferred_lang');
                   var sessionLang = sessionStorage.getItem('kisaanbuddy_session_lang');
-                  if (sessionLang) {
-                    document.documentElement.lang = sessionLang;
+                  var language = preferredLang || sessionLang;
+                  if (language) {
+                    document.documentElement.lang = language;
                   }
                 } catch(e) {}
               })();
@@ -167,6 +183,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="font-sans min-h-screen antialiased">
         <Providers>
+          <MobileLayoutState />
           <a
             href="#main-content"
             className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 bg-emerald-600 text-white px-4 py-2 rounded-xl z-50 font-bold shadow-lg transition-all"
@@ -180,11 +197,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               className="app-main flex-1 w-full page-gutter pt-4 md:pt-6 pb-24 md:pb-12"
             >
               <Breadcrumbs />
-              {children}
+              <Suspense fallback={<div className="min-h-[40vh] w-full" />}>
+                {children}
+              </Suspense>
             </main>
             <Footer />
           </div>
-          <AnnouncementPopup />
+          <ResponsiveWelcome />
           <AssistantGate />
           <SwRegister />
           <Analytics />

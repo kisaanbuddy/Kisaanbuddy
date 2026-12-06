@@ -445,7 +445,10 @@ export function PrivacyClient() {
             KisaanBuddy Legal &amp; Data Protection Desk
           </p>
           <p className="text-stone-600 dark:text-stone-300">
-            <strong>Email:</strong>{' '}
+            <strong>Operating Structure:</strong> Independent agricultural technology initiative developed and operated by its founding team in Patna, Bihar, India.
+          </p>
+          <p className="text-stone-600 dark:text-stone-300">
+            <strong>Publisher &amp; Privacy Desk:</strong>{' '}
             <a href="mailto:privacy@kisaanbuddy.com" className="text-emerald-700 dark:text-emerald-400 font-semibold hover:underline">
               privacy@kisaanbuddy.com
             </a>{' '}
@@ -456,10 +459,10 @@ export function PrivacyClient() {
             )
           </p>
           <p className="text-stone-600 dark:text-stone-300">
-            <strong>Address:</strong> Patliputra Industrial Area, Patna, Bihar - 800013, India
+            <strong>Operational Address:</strong> Patliputra Industrial Area, Patna, Bihar - 800013, India
           </p>
           <p className="text-stone-500 dark:text-stone-400 text-[11px] pt-1">
-            Grievance responses are provided within 24–48 business hours.
+            Grievance and data controller responses are provided within 24–48 business hours.
           </p>
         </div>
       </section>

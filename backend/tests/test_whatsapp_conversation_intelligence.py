@@ -42,7 +42,7 @@ if BASE_DIR not in sys.path:
 from alembic.config import Config
 from alembic import command
 from core.config import settings
-from db.models import DiseaseDetection, MarketPriceRecord, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
+from db.models import DiseaseDetection, MarketPriceRecord, WhatsAppInboxJob, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
 from db.session import Base, SessionLocal, engine
 from services.whatsapp.client import resolve_whatsapp_credentials, WhatsAppRoutingError
 from services.whatsapp.promotions import (
@@ -67,6 +67,8 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
         self.db: Session = SessionLocal()
         self.test_phones = [f"+9198000000{i:02d}" for i in range(1, 25)]
         # Clean up any state or records for these test phone numbers
+        self.db.query(DiseaseDetection).delete()
+        self.db.query(WhatsAppInboxJob).delete()
         for p in self.test_phones:
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == p).delete()
             self.db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == p).delete()
@@ -76,7 +78,11 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
             await state_manager.clear_state(p, db=self.db)
 
     async def asyncTearDown(self):
-        self.db.close()
+        if self.db:
+            self.db.query(WhatsAppInboxJob).delete()
+            self.db.query(DiseaseDetection).delete()
+            self.db.commit()
+            self.db.close()
 
     def _generate_synthetic_leaf(self) -> bytes:
         img = Image.new("RGB", (224, 224), color=(46, 139, 87))
@@ -115,11 +121,10 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
     async def test_02_language_persistence_in_database(self):
         """Selecting language stores it in the WhatsAppUser database table."""
         phone = self.test_phones[1]
-        # First turn: triggers language selection
-        await whatsapp_service.process_message_turn(
-            {"type": "text", "id": "m2_1", "text": {"body": "Hello"}},
-            phone, "Ramesh", self.db
-        )
+        # Transport is explicitly mocked; unconfigured production clients must fail closed.
+        with patch("services.whatsapp.client.whatsapp_client.send_text_message", new=AsyncMock(return_value={"messages": [{"id": "test-greeting"}]})):
+            await whatsapp_service.process_message_turn(
+                {"type": "text", "id": "m2_1", "text": {"body": "Hello"}}, phone, "Ramesh", self.db)
         # Second turn: select Hindi ("2")
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as mock_send, \
              patch("services.whatsapp.client.whatsapp_client.send_interactive_list", new_callable=AsyncMock) as mock_list:
@@ -181,10 +186,10 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("Please choose your preferred language", bodies)
 
     # -------------------------------------------------------------------------
-    # 4. Main menu display and option navigation for all 7 options
+    # 4. Main menu display and option navigation for enterprise options
     # -------------------------------------------------------------------------
     async def test_04_main_menu_all_7_options(self):
-        """Verifies each of the 7 numbered menu options routes to the expected state/action."""
+        """Verifies each of the numbered menu options routes to the expected state/action."""
         phone = self.test_phones[3]
         user = WhatsAppUser(phone_number=phone, language="en", current_state=WhatsAppState.MAIN_MENU.value)
         self.db.add(user)
@@ -194,45 +199,45 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
         async def reset_menu():
             await state_manager.set_state(phone, WhatsAppState.MAIN_MENU, db=self.db)
 
-        # Option 1: Crop Doctor
+        # Option 1: AI Farming Assistant / Guidance
         await reset_menu()
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "o1"}]}
             await whatsapp_service.process_message_turn({"type": "text", "id": "m_1", "text": {"body": "1"}}, phone, None, self.db)
             state, _, _ = await state_manager.get_state(phone)
-            self.assertEqual(state, WhatsAppState.CROP_DOCTOR_WAITING_FOR_IMAGE)
+            self.assertEqual(state, WhatsAppState.AGRICULTURAL_QUESTION)
 
-        # Option 2: Ask Agri Question
+        # Option 2: Buy Agricultural Products
         await reset_menu()
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "o2"}]}
             await whatsapp_service.process_message_turn({"type": "text", "id": "m_2", "text": {"body": "2"}}, phone, None, self.db)
             state, _, _ = await state_manager.get_state(phone)
-            self.assertEqual(state, WhatsAppState.AGRICULTURAL_QUESTION)
+            self.assertEqual(state, WhatsAppState.MARKETPLACE_SEARCH)
 
-        # Option 3: Weather Updates
+        # Option 3: Rent Farm Equipment
         await reset_menu()
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "o3"}]}
             await whatsapp_service.process_message_turn({"type": "text", "id": "m_3", "text": {"body": "3"}}, phone, None, self.db)
             state, _, _ = await state_manager.get_state(phone)
-            self.assertEqual(state, WhatsAppState.WEATHER_WAITING_FOR_LOCATION)
+            self.assertEqual(state, WhatsAppState.EQUIPMENT_RENTAL)
 
-        # Option 4: Mandi Prices
+        # Option 4: Crop Disease Detection
         await reset_menu()
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "o4"}]}
             await whatsapp_service.process_message_turn({"type": "text", "id": "m_4", "text": {"body": "4"}}, phone, None, self.db)
             state, _, _ = await state_manager.get_state(phone)
-            self.assertEqual(state, WhatsAppState.MANDI_WAITING_FOR_COMMODITY)
+            self.assertEqual(state, WhatsAppState.CROP_DOCTOR_WAITING_FOR_IMAGE)
 
-        # Option 5: Government Schemes
+        # Option 5: My Bookings
         await reset_menu()
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "o5"}]}
             await whatsapp_service.process_message_turn({"type": "text", "id": "m_5", "text": {"body": "5"}}, phone, None, self.db)
             state, _, _ = await state_manager.get_state(phone)
-            self.assertEqual(state, WhatsAppState.MAIN_MENU)
+            self.assertEqual(state, WhatsAppState.MY_BOOKINGS)
 
         # Option 6: Talk to Support
         await reset_menu()
@@ -242,11 +247,19 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
             state, _, _ = await state_manager.get_state(phone)
             self.assertEqual(state, WhatsAppState.HUMAN_SUPPORT)
 
-        # Option 7: Visit KisaanBuddy
+        # Backward-compatible keyword: Mandi
+        await reset_menu()
+        with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
+            m_send.return_value = {"messages": [{"id": "o_mandi"}]}
+            await whatsapp_service.process_message_turn({"type": "text", "id": "m_mandi", "text": {"body": "mandi"}}, phone, None, self.db)
+            state, _, _ = await state_manager.get_state(phone)
+            self.assertEqual(state, WhatsAppState.MANDI_WAITING_FOR_COMMODITY)
+
+        # Backward-compatible keyword: Visit KisaanBuddy
         await reset_menu()
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "o7"}]}
-            await whatsapp_service.process_message_turn({"type": "text", "id": "m_7", "text": {"body": "7"}}, phone, None, self.db)
+            await whatsapp_service.process_message_turn({"type": "text", "id": "m_7", "text": {"body": "website"}}, phone, None, self.db)
             state, _, _ = await state_manager.get_state(phone)
             self.assertEqual(state, WhatsAppState.MAIN_MENU)
 
@@ -454,16 +467,15 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
                 WhatsAppMessage.direction == "outbound"
             ).order_by(WhatsAppMessage.id.desc()).first()
             self.assertIsNotNone(outbound)
-            self.assertIn("Wheat", outbound.body)
-            self.assertIn("Modal Price", outbound.body)
-            self.assertIn("AGMARKNET", outbound.body)
+            self.assertIn("unavailable", outbound.body)
+            self.assertNotIn("₹", outbound.body)
 
         # 2. Schemes query
         await state_manager.set_state(phone, WhatsAppState.MAIN_MENU, db=self.db)
         with patch("services.whatsapp.client.whatsapp_client.send_text_message", new_callable=AsyncMock) as m_send:
             m_send.return_value = {"messages": [{"id": "schemes_out"}]}
             await whatsapp_service.process_message_turn(
-                {"type": "text", "id": "m_schemes", "text": {"body": "5"}},
+                {"type": "text", "id": "m_schemes", "text": {"body": "schemes"}},
                 phone, None, self.db
             )
 
@@ -472,8 +484,8 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
                 WhatsAppMessage.direction == "outbound"
             ).order_by(WhatsAppMessage.id.desc()).first()
             self.assertIsNotNone(outbound)
-            self.assertIn("PM-KISAN", outbound.body)
-            self.assertIn("PMFBY", outbound.body)
+            self.assertIn("state", outbound.body)
+            self.assertNotIn("₹", outbound.body)
 
     # -------------------------------------------------------------------------
     # 13. Crop Doctor image diagnosis flow
@@ -495,18 +507,15 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
             msg = {"type": "image", "id": "leaf_img_1", "image": {"id": "meta_img_8877", "mime_type": "image/jpeg"}}
             await whatsapp_service.process_message_turn(msg, phone, "Dharwad Farmer", self.db)
 
-            # Check that DiseaseDetection was created
+            # Without a validated classifier no diagnosis or invented confidence is stored.
             diag = self.db.query(DiseaseDetection).order_by(DiseaseDetection.id.desc()).first()
-            self.assertIsNotNone(diag)
-            self.assertTrue(diag.confidence > 0.0)
-
-            # Check outbound message links to diagnosis
+            self.assertIsNone(diag)
             outbound = self.db.query(WhatsAppMessage).filter(
-                WhatsAppMessage.phone_number == phone,
-                WhatsAppMessage.direction == "outbound"
+                WhatsAppMessage.phone_number == phone, WhatsAppMessage.direction == "outbound"
             ).order_by(WhatsAppMessage.id.desc()).first()
             self.assertIsNotNone(outbound)
-            self.assertIn("disease?diagnosis_id=", outbound.body)
+            self.assertIn("unavailable", outbound.body)
+            self.assertNotIn("%", outbound.body)
 
     # -------------------------------------------------------------------------
     # 14. Support ticket creation (exactly 1 ticket, truthful notification)

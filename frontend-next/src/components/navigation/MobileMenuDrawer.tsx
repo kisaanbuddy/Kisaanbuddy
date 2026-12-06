@@ -105,7 +105,6 @@ export function MobileMenuDrawer() {
           title: dict.items.mandi.title,
           desc: dict.items.mandi.desc,
           color: "text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60",
-          badge: "Live APMC",
         },
         {
           href: "/marketplace",
@@ -154,13 +153,6 @@ export function MobileMenuDrawer() {
           title: dict.items.soilHealth.title,
           desc: dict.items.soilHealth.desc,
           color: "text-orange-700 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/60",
-        },
-        {
-          href: "/weather",
-          icon: CloudSun,
-          title: dict.items.weather.title,
-          desc: dict.items.weather.desc,
-          color: "text-sky-700 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/60",
         },
         {
           href: "/satellite",

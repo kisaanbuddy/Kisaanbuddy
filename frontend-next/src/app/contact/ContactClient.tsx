@@ -121,11 +121,10 @@ export function ContactClient() {
               {[
                 { name: "Aditya Ishwar", role: "Founder & CEO", shortRole: t("contact.founder"), email: "info@kisaanbuddy.com" },
                 { name: "Utkarsh Sinha", role: "Co-Founder & Managing Director", shortRole: t("contact.co_founder"), email: "info@kisaanbuddy.com" },
-                { name: "Sanidhya Sharma", role: "Co-Founder & CTO", shortRole: t("contact.co_founder"), email: "info@kisaanbuddy.com" },
                 { name: "Yash Singh", role: "Co-Founder & CMO", shortRole: t("contact.co_founder"), email: "info@kisaanbuddy.com" }
               ].map((c) => (
                 <a
-                  key={c.email}
+                  key={c.name}
                   href={`mailto:${c.email}`}
                   className="block rounded-xl border border-border/20 bg-card/25 p-4 hover:border-emerald-500/20 hover:bg-card/45 hover:scale-[1.01] hover:-translate-y-0.5 hover:shadow-lg hover:shadow-emerald-500/5 transition-all duration-300 group"
                 >
@@ -158,6 +157,10 @@ export function ContactClient() {
                 <Mail className="w-4 h-4" />
                 <span>Email Official Support: info@kisaanbuddy.com</span>
               </a>
+
+              <div className="pt-3 border-t border-border/30 text-[11px] leading-relaxed text-muted-foreground">
+                <strong className="text-foreground">Publisher &amp; Administrative Note:</strong> KisaanBuddy is an independent agritech initiative operated by its founding team in Patna, Bihar, India. Official administrative and publisher compliance correspondence is managed directly via <a href="mailto:info@kisaanbuddy.com" className="text-emerald-600 dark:text-emerald-400 underline">info@kisaanbuddy.com</a>.
+              </div>
             </div>
           </div>
 
