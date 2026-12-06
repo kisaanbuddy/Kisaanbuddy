@@ -479,7 +479,7 @@ class WhatsAppClient:
             "template": template_obj,
         }
         return await self._post_with_retry(
-            self._get_messages_url(resolved_phone_number_id),
+            self._get_messages_url(resolved_phone_id),
             payload,
             headers=self._get_headers(effective_token),
         )

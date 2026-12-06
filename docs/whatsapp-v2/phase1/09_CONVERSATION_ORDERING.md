@@ -1,0 +1,6 @@
+# 09 — Conversation Ordering, Isolation & State Integrity
+
+1. **Multi-Number Tenant Isolation:** Conversations are uniquely keyed by `(provider, phone_number_id, normalized_phone)` in `whatsapp_conversations`. The same farmer phone interacting with both sandbox and production Meta `phone_number_id`s maintains separate state, language, context, sequence numbers, and credentials without colliding.
+2. **Per-Conversation Sequential Turn Ordering:** Inbound persistence increments `next_inbound_seq`, `claim_next_processing_job` refuses to claim message `N+1` while `1..N` remain `PENDING`/`LEASED`/`RETRY_SCHEDULED`, and `complete_turn_atomically` advances `last_completed_seq`.
+3. **Optimistic Version & Fencing Protection:** `complete_turn_atomically` executes a conditional update filtering on `version == expected_version` and `erasure_generation == expected_erasure_gen`. Stale or crashed workers whose fencing token or version was superseded cannot overwrite newer state.
+4. **DB-Authoritative 24h Session Expiration:** `_record_inbound_message` preserves existing `last_active_at` timestamps prior to `state_manager.get_state()` evaluation, and `v2_adapter` computes expiration directly from `WhatsAppConversation.session_expires_at`.
