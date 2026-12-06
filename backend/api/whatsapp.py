@@ -354,22 +354,56 @@ async def request_data_erasure(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    """Authenticated erasure of the requesting farmer's WhatsApp interaction history."""
+    """Authenticated erasure of the requesting farmer's WhatsApp history with generation fencing."""
     normalized = normalize_phone_number(phone_number)
     if normalize_phone_number(current_user.phone_number or "") != normalized and (current_user.role or "").lower() != "admin":
         raise HTTPException(status_code=403, detail="You may erase only your own WhatsApp history.")
-    from db.models import WhatsAppInboxJob
+    from db.models import (
+        WhatsAppConversation,
+        WhatsAppInboxJob,
+        WhatsAppInboundEvent,
+        WhatsAppLinkToken,
+        WhatsAppOutboundJob,
+        WhatsAppProcessingJob,
+    )
     if db.query(WhatsAppInboxJob).filter(WhatsAppInboxJob.phone_number == normalized, WhatsAppInboxJob.status == "processing").first():
         raise HTTPException(status_code=409, detail="A message is being processed. Retry erasure shortly.")
+
+    convs = db.query(WhatsAppConversation).filter(WhatsAppConversation.normalized_phone == normalized).all()
     user = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == normalized).first()
-    if not user:
+    if not user and not convs:
         return {"status": "not_found", "message": "No records found for specified phone number."}
 
-    # Delete messages and support tickets
+    # Bump erasure_generation and cancel in-flight/queued V2 work so racing workers fail their fence
+    now = datetime.utcnow()
+    for conv in convs:
+        conv.erasure_generation = (conv.erasure_generation or 0) + 1
+        conv.state = "NEW_USER"
+        conv.context_json = "{}"
+        conv.language = "en"
+        conv.opted_in = False
+        conv.user_id = None
+        conv.updated_at = now
+        db.query(WhatsAppProcessingJob).filter(
+            WhatsAppProcessingJob.conversation_id == conv.id,
+            WhatsAppProcessingJob.status.in_(["PENDING", "LEASED", "RETRY_SCHEDULED"]),
+        ).update({"status": "CANCELLED", "last_error_code": "dpdp_erasure", "updated_at": now})
+        db.query(WhatsAppOutboundJob).filter(
+            WhatsAppOutboundJob.conversation_id == conv.id,
+            WhatsAppOutboundJob.status.in_(["PENDING", "LEASED", "RETRY_SCHEDULED"]),
+        ).update({"status": "CANCELLED", "last_error_code": "dpdp_erasure", "updated_at": now})
+
+    db.query(WhatsAppInboundEvent).filter(WhatsAppInboundEvent.normalized_phone == normalized).update(
+        {"raw_payload_json": "{}", "normalized_payload_json": "{}", "status": "cancelled_erased"}
+    )
+
+    # Delete legacy PII records and support tickets
     msgs_deleted = db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == normalized).delete()
     tickets_deleted = db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == normalized).delete()
     db.query(WhatsAppInboxJob).filter(WhatsAppInboxJob.phone_number == normalized).delete()
-    db.delete(user)
+    db.query(WhatsAppLinkToken).filter(WhatsAppLinkToken.phone_number == normalized).delete()
+    if user:
+        db.delete(user)
     db.commit()
 
     from services.whatsapp.state_machine import state_manager
@@ -383,6 +417,7 @@ async def request_data_erasure(
         "phone_number": normalized,
         "messages_deleted": msgs_deleted,
         "tickets_deleted": tickets_deleted,
+        "erasure_generation": max((c.erasure_generation for c in convs), default=1),
     }
 
 
@@ -559,3 +594,101 @@ async def list_knowledge_sources():
         {"source": v["source"], "chunks": v["chunks"], "topics": sorted(v["topics"])}
         for v in docs.values()
     ]
+
+
+@router.get("/admin/v2/status", dependencies=[Depends(require_admin)])
+async def v2_durable_status(db: Session = Depends(get_db)):
+    """Authorized V2 durable queue depths, worker heartbeats, and counters."""
+    from services.whatsapp.v2_repository import get_queue_snapshot
+
+    return get_queue_snapshot(db)
+
+
+@router.get("/admin/v2/dlq", dependencies=[Depends(require_admin)])
+async def v2_dlq_listing(db: Session = Depends(get_db)):
+    """List dead-letter and DELIVERY_UNKNOWN jobs for authorized operator review."""
+    from db.models import WhatsAppOutboundJob, WhatsAppProcessingJob
+    from services.whatsapp.observability import mask_phone_number
+
+    proc_dlq = [
+        {
+            "id": j.id,
+            "inbound_event_id": j.inbound_event_id,
+            "conversation_id": j.conversation_id,
+            "status": j.status,
+            "attempt_count": j.attempt_count,
+            "error_code": j.last_error_code,
+            "updated_at": j.updated_at.isoformat() if j.updated_at else None,
+        }
+        for j in db.query(WhatsAppProcessingJob)
+        .filter(WhatsAppProcessingJob.status == "DEAD_LETTER")
+        .order_by(desc(WhatsAppProcessingJob.id))
+        .limit(100)
+        .all()
+    ]
+    out_dlq = [
+        {
+            "id": j.id,
+            "logical_message_id": j.logical_message_id,
+            "masked_phone": mask_phone_number(j.normalized_phone),
+            "status": j.status,
+            "delivery_uncertain": j.delivery_uncertain,
+            "attempt_count": j.attempt_count,
+            "error_code": j.last_error_code,
+            "updated_at": j.updated_at.isoformat() if j.updated_at else None,
+        }
+        for j in db.query(WhatsAppOutboundJob)
+        .filter(WhatsAppOutboundJob.status.in_(["DEAD_LETTER", "DELIVERY_UNKNOWN", "FAILED_PERMANENT"]))
+        .order_by(desc(WhatsAppOutboundJob.id))
+        .limit(100)
+        .all()
+    ]
+    return {"processing_dlq": proc_dlq, "outbound_review": out_dlq}
+
+
+@router.post("/admin/v2/outbound/{job_id}/resolve", dependencies=[Depends(require_admin)])
+async def v2_resolve_outbound(
+    job_id: int,
+    action: str = Query(..., pattern="^(mark_delivered|discard|retry)$"),
+    confirmed_not_delivered: bool = False,
+    db: Session = Depends(get_db),
+):
+    """Operator reconciliation for DELIVERY_UNKNOWN / DEAD_LETTER outbound jobs."""
+    from db.models import WhatsAppOutboundJob
+
+    if action == "retry" and not confirmed_not_delivered:
+        raise HTTPException(
+            status_code=400,
+            detail="Confirm from Meta delivery logs that no reply was delivered before retrying.",
+        )
+
+    job = db.query(WhatsAppOutboundJob).filter(WhatsAppOutboundJob.id == job_id).first()
+    if not job or job.status not in ("DELIVERY_UNKNOWN", "DEAD_LETTER", "FAILED_PERMANENT"):
+        raise HTTPException(status_code=409, detail="Outbound job is not awaiting operator resolution.")
+
+    now = datetime.utcnow()
+    if action == "mark_delivered":
+        job.status = "DELIVERED"
+        job.status_rank = max(job.status_rank or 0, 2)
+        job.delivery_uncertain = False
+        job.delivered_at = job.delivered_at or now
+    elif action == "discard":
+        job.status = "CANCELLED"
+        job.delivery_uncertain = False
+    elif action == "retry":
+        job.status = "PENDING"
+        job.delivery_uncertain = False
+        job.next_retry_at = None
+        job.fencing_token = (job.fencing_token or 0) + 1
+    job.last_error_code = f"operator_{action}"
+    job.updated_at = now
+    db.commit()
+    return {"id": job.id, "status": job.status}
+
+
+@router.post("/admin/v2/recover", dependencies=[Depends(require_admin)])
+async def v2_trigger_recovery(db: Session = Depends(get_db)):
+    """Trigger an immediate bounded recovery pass under admin authorization."""
+    from services.whatsapp.v2_workers import run_recovery_pass
+
+    return run_recovery_pass(db=db, worker_id="admin-manual-recovery")

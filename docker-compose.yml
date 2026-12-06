@@ -46,6 +46,8 @@ services:
       - RATE_LIMIT_PER_MINUTE=60
       - INDICTRANS2_SERVICE_URL=http://indictrans2:8001
       - TRANSLATION_PRIMARY_PROVIDER=indictrans2
+      - WHATSAPP_MOCK_MODE=false
+      - WHATSAPP_EMBEDDED_WORKERS=false
     volumes:
       - pilot_image_uploads:/app/backend/uploads/pilot_images
     healthcheck:
@@ -53,6 +55,32 @@ services:
       interval: 20s
       timeout: 5s
       retries: 3
+
+  whatsapp_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kisaanbuddy-whatsapp-worker
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    command: python worker.py
+    environment:
+      - DATABASE_URL=postgresql://kisaan_admin:staging_secure_password_replace@db:5432/krishiai_staging
+      - DEBUG=false
+      - JWT_SECRET=staging_super_secret_key_48_bytes_minimum_length_required_here_1234
+      - WHATSAPP_MOCK_MODE=false
+      - WHATSAPP_SIGNATURE_VERIFICATION=true
+      - WHATSAPP_ACCESS_TOKEN=${WHATSAPP_ACCESS_TOKEN:-}
+      - WHATSAPP_PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID:-}
+      - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
+      - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-}
+      - WHATSAPP_API_VERSION=v21.0
+      - INDICTRANS2_SERVICE_URL=http://indictrans2:8001
+      - FRONTEND_BASE_URL=https://www.kisaanbuddy.com
 
   indictrans2:
     build:

@@ -260,27 +260,15 @@ class WhatsAppService:
         return {"status": "accepted", "processed": True, "count": processed_count}
 
     def _handle_status_update(self, status_payload: Dict[str, Any], db: Session) -> None:
-        """Updates delivery status in WhatsAppMessage table."""
-        wamid = status_payload.get("id")
-        new_status = status_payload.get("status")  # sent, delivered, read, failed
-        if not wamid or new_status not in {"sent", "delivered", "read", "failed"}:
-            return
-
+        """Updates delivery status monotonically via V2 status reconciler and syncs audit table."""
         try:
-            msg_rec = db.query(WhatsAppMessage).filter(WhatsAppMessage.message_id == wamid).first()
-            if msg_rec:
-                rank = {"failed": 0, "sent": 1, "delivered": 2, "read": 3}
-                if rank.get(msg_rec.status, -1) >= 2 and rank[new_status] < rank[msg_rec.status]:
-                    return
-                msg_rec.status = new_status
-                errors = status_payload.get("errors")
-                if errors:
-                    msg_rec.error_message = str(errors)[:500]
-                db.commit()
-                log.debug("Updated message %s status to %s", wamid, new_status)
+            from services.whatsapp.v2_repository import record_and_reconcile_status
+
+            record_and_reconcile_status(db, status_update=status_payload)
+            db.commit()
         except Exception as e:
             db.rollback()
-            log.warning("Failed updating message status for %s: %s", wamid, e)
+            log.warning("Failed updating message status for %s: %s", status_payload.get("id"), e)
 
     def _record_inbound_message(
         self, msg: Dict[str, Any], phone_number: str, db: Session, queue_payload=None
@@ -334,19 +322,95 @@ class WhatsAppService:
             )
             db.add(inbound_audit)
             if queue_payload is not None:
+                from services.whatsapp.v2_repository import PROVIDER_META, get_or_create_conversation
+                from db.models import WhatsAppInboundEvent, WhatsAppProcessingJob
+
+                now = datetime.utcnow()
+                pid = (queue_payload.get("sender_phone_number_id") or settings.WHATSAPP_PHONE_NUMBER_ID or "default").strip() or "default"
+                conv = get_or_create_conversation(
+                    db,
+                    provider=PROVIDER_META,
+                    phone_number_id=pid,
+                    normalized_phone=phone_number,
+                    contact_name=queue_payload.get("contact_name"),
+                )
+                seq_num = conv.next_inbound_seq
+                conv.next_inbound_seq = seq_num + 1
+                conv.last_inbound_at = now
+                conv.updated_at = now
+
+                inbound_event = WhatsAppInboundEvent(
+                    conversation_id=conv.id,
+                    provider=PROVIDER_META,
+                    phone_number_id=pid,
+                    external_message_id=norm.message_id or msg_id,
+                    normalized_phone=phone_number,
+                    sequence_number=seq_num,
+                    correlation_id=f"wh_{norm.message_id or msg_id}",
+                    message_type=norm.message_type,
+                    raw_payload_json=json.dumps(
+                        {
+                            "msg": msg,
+                            "contact_name": queue_payload.get("contact_name"),
+                            "phone_number_id": pid,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    normalized_payload_json=json.dumps(
+                        {
+                            "message_id": norm.message_id,
+                            "message_type": norm.message_type,
+                            "text": norm.text,
+                            "media_id": norm.media_id,
+                            "image_id": norm.image_id,
+                            "mime_type": norm.mime_type,
+                            "menu_selection": norm.menu_selection,
+                            "global_command": norm.global_command,
+                            "latitude": norm.latitude,
+                            "longitude": norm.longitude,
+                            "location_name": norm.location_name,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    erasure_generation=conv.erasure_generation,
+                    status="received",
+                    received_at=now,
+                )
+                db.add(inbound_event)
+                db.flush()
+
+                db.add(
+                    WhatsAppProcessingJob(
+                        inbound_event_id=inbound_event.id,
+                        conversation_id=conv.id,
+                        sequence_number=seq_num,
+                        erasure_generation=conv.erasure_generation,
+                        status="PENDING",
+                        attempt_count=0,
+                        max_attempts=5,
+                        fencing_token=0,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                )
                 db.add(WhatsAppInboxJob(
                     message_id=norm.message_id, phone_number=phone_number,
                     payload_json=json.dumps(queue_payload, ensure_ascii=False), status="pending",
+                    created_at=now, updated_at=now,
                 ))
             db.commit()
             return InboundRecordResult.RECORDED
         except IntegrityError:
             db.rollback()
-            if msg_id and (
-                db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
-                or db.query(WhatsAppInboxJob.id).filter(WhatsAppInboxJob.message_id == msg_id).first()
-            ):
-                return InboundRecordResult.DUPLICATE
+            if msg_id:
+                from db.models import WhatsAppInboundEvent
+
+                if (
+                    db.query(WhatsAppMessage.id).filter(WhatsAppMessage.message_id == msg_id).first()
+                    or db.query(WhatsAppInboxJob.id).filter(WhatsAppInboxJob.message_id == msg_id).first()
+                    or db.query(WhatsAppInboundEvent.id).filter(WhatsAppInboundEvent.external_message_id == msg_id).first()
+                ):
+                    return InboundRecordResult.DUPLICATE
             # A concurrent subscriber insert is not proof this message was saved.
             return InboundRecordResult.FAILED
         except (OperationalError, DBAPIError) as e:
@@ -1075,13 +1139,15 @@ class WhatsAppService:
             )
             raise e
         finally:
-            try:
-                user_rec = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == phone_number).first()
-                if user_rec:
-                    user_rec.last_active_at = datetime.utcnow()
-                    db.commit()
-            except Exception:
-                db.rollback()
+            from services.whatsapp.v2_adapter import get_active_turn_collector
+            if get_active_turn_collector() is None:
+                try:
+                    user_rec = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == phone_number).first()
+                    if user_rec:
+                        user_rec.last_active_at = datetime.utcnow()
+                        db.commit()
+                except Exception:
+                    db.rollback()
 
     async def _handle_menu_choice(
         self,
@@ -1279,6 +1345,24 @@ class WhatsAppService:
         try:
             body_text = get_text("welcome", language)
             button_label = get_text("select_option", language)[:20] or "Options"
+            from services.whatsapp.v2_adapter import get_active_turn_collector
+            collector = get_active_turn_collector()
+            if collector is not None:
+                collector.responses.append(
+                    {
+                        "payload_type": "interactive_list",
+                        "message_kind": "service",
+                        "payload": {
+                            "body_text": body_text,
+                            "button_label": button_label,
+                            "sections": sections,
+                            "header_text": "KisaanBuddy",
+                            "footer_text": get_text("menu_footer", language),
+                            "fallback_text": build_text_menu(language),
+                        },
+                    }
+                )
+                return
             res = await whatsapp_client.send_interactive_list(
                 recipient_phone=phone_number,
                 body_text=body_text,
@@ -1314,6 +1398,19 @@ class WhatsAppService:
         sender_phone_number_id: Optional[str] = None,
     ) -> None:
         """Sends outbound text message and records in audit database."""
+        from services.whatsapp.v2_adapter import get_active_turn_collector
+
+        collector = get_active_turn_collector()
+        if collector is not None:
+            collector.responses.append(
+                {
+                    "payload_type": "text",
+                    "message_kind": "service",
+                    "text": text,
+                }
+            )
+            return
+
         if len(text) > 3500:
             for offset in range(0, len(text), 3500):
                 await self._send_text(phone_number, text[offset:offset + 3500], db,

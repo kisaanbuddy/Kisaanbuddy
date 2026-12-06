@@ -96,6 +96,26 @@ class ConversationStateManager:
         db: Optional[Session] = None,
     ) -> Tuple[WhatsAppState, Dict[str, Any], bool]:
         """Returns (current_state, context_data, is_expired)."""
+        from services.whatsapp.v2_adapter import get_active_turn_collector
+
+        collector = get_active_turn_collector()
+        if collector is not None:
+            ctx = dict(collector.initial_context)
+            ctx.update(collector.context_updates)
+            ctx["language"] = collector.language or collector.initial_language
+            ctx["opted_in"] = (
+                collector.opted_in_update
+                if collector.opted_in_update is not None
+                else collector.initial_opted_in
+            )
+            state_val = collector.new_state or collector.initial_state
+            if collector.initial_expired and collector.new_state is None:
+                return WhatsAppState.SESSION_EXPIRED, ctx, True
+            try:
+                return WhatsAppState(state_val), ctx, False
+            except ValueError:
+                return WhatsAppState.MAIN_MENU, ctx, False
+
         now = time.time()
 
         # 1. Check Redis
@@ -184,7 +204,22 @@ class ConversationStateManager:
         db: Optional[Session] = None,
     ) -> Dict[str, Any]:
         """Sets the conversation state and persists updated context across Redis, memory, and database."""
+        from services.whatsapp.v2_adapter import get_active_turn_collector
+
         now = time.time()
+        collector = get_active_turn_collector()
+        if collector is not None:
+            if context_updates:
+                collector.context_updates.update(context_updates)
+                if "language" in context_updates and context_updates["language"]:
+                    collector.language = str(context_updates["language"])
+            collector.new_state = state.value
+            merged = dict(collector.initial_context)
+            merged.update(collector.context_updates)
+            merged["state"] = state.value
+            merged["last_activity"] = now
+            return merged
+
         _, current_ctx, _ = await self.get_state(phone_number, db=db)
         updated_ctx = dict(current_ctx)
         if context_updates:

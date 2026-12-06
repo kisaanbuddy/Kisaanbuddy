@@ -594,6 +594,13 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
     def _clean_db(self):
         state_manager.clear_cache(self.phone)
         if self.db:
+            from db.models import WhatsAppConversation, WhatsAppDeliveryAttempt, WhatsAppInboundEvent, WhatsAppOutboundJob, WhatsAppProcessingJob, WhatsAppStatusEvent
+            self.db.query(WhatsAppStatusEvent).delete()
+            self.db.query(WhatsAppDeliveryAttempt).delete()
+            self.db.query(WhatsAppOutboundJob).delete()
+            self.db.query(WhatsAppProcessingJob).delete()
+            self.db.query(WhatsAppInboundEvent).delete()
+            self.db.query(WhatsAppConversation).delete()
             self.db.query(WhatsAppInboxJob).delete()
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == self.phone).delete()
             self.db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == self.phone).delete()

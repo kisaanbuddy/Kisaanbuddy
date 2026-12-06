@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     WHATSAPP_TEST_RECIPIENT: Optional[str] = None
     WHATSAPP_SIGNATURE_VERIFICATION: bool = True
     WHATSAPP_MOCK_MODE: bool = False
+    WHATSAPP_EMBEDDED_WORKERS: bool = False
     WHATSAPP_MONTHLY_BUDGET_INR: float = 5000.0
     FRONTEND_BASE_URL: str = "https://www.kisaanbuddy.com"
 

@@ -7,21 +7,22 @@ Includes phone masking, explicit consent auditing, idempotency, and status track
 import os
 import re
 import logging
-import hashlib
-import hmac
-from datetime import datetime, date
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+from typing import Any, Dict, Optional
 import httpx
+
+from core.config import is_whatsapp_configured, settings
+from services.whatsapp.client import WhatsAppAPIError, whatsapp_client
 
 log = logging.getLogger("krishiai.notification_service")
 
-# Environment configurations for WhatsApp Cloud API
-WHATSAPP_API_TOKEN = os.getenv("WHATSAPP_API_TOKEN", "")
-WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
-WHATSAPP_BUSINESS_ACCOUNT_ID = os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID", "")
+# Unified WhatsApp Cloud API config derived from core.config.settings (legacy env fallback supported)
+WHATSAPP_API_TOKEN = settings.WHATSAPP_ACCESS_TOKEN or os.getenv("WHATSAPP_API_TOKEN", "")
+WHATSAPP_PHONE_NUMBER_ID = settings.WHATSAPP_PHONE_NUMBER_ID or os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+WHATSAPP_BUSINESS_ACCOUNT_ID = settings.WHATSAPP_BUSINESS_ACCOUNT_ID or os.getenv("WHATSAPP_BUSINESS_ACCOUNT_ID", "")
 WHATSAPP_TEMPLATE_NAME = os.getenv("WHATSAPP_TEMPLATE_NAME", "kisaanbuddy_mandi_price_alert")
-WHATSAPP_WEBHOOK_VERIFY_TOKEN = os.getenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "")
-WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v19.0")
+WHATSAPP_WEBHOOK_VERIFY_TOKEN = settings.WHATSAPP_VERIFY_TOKEN or os.getenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "")
+WHATSAPP_API_VERSION = settings.WHATSAPP_API_VERSION or "v21.0"
 
 # Environment configurations for Indian DLT SMS (MSG91 / Fast2SMS)
 MSG91_AUTH_KEY = os.getenv("MSG91_AUTH_KEY", "")
@@ -62,17 +63,18 @@ def get_notification_provider_status() -> Dict[str, Any]:
     Adheres strictly to the Reality-First policy: never claims an integration is active
     if live API credentials are missing.
     """
-    whatsapp_ready = bool(WHATSAPP_API_TOKEN and WHATSAPP_PHONE_NUMBER_ID)
+    whatsapp_ready = is_whatsapp_configured() or bool(WHATSAPP_API_TOKEN and WHATSAPP_PHONE_NUMBER_ID)
     sms_ready = bool(MSG91_AUTH_KEY and MSG91_DLT_TE_ID)
 
     return {
         "whatsapp": {
             "configured": whatsapp_ready,
             "provider": "Meta WhatsApp Cloud API",
-            "phone_number_id_set": bool(WHATSAPP_PHONE_NUMBER_ID),
+            "phone_number_id_set": bool(settings.WHATSAPP_PHONE_NUMBER_ID or WHATSAPP_PHONE_NUMBER_ID),
             "template_name": WHATSAPP_TEMPLATE_NAME,
+            "api_version": settings.WHATSAPP_API_VERSION or WHATSAPP_API_VERSION,
             "status": "active" if whatsapp_ready else "pending_credentials",
-            "required_env": ["WHATSAPP_API_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"],
+            "required_env": ["WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID"],
         },
         "sms": {
             "configured": sms_ready,
@@ -94,9 +96,10 @@ async def send_whatsapp_alert(
     modal_price: float,
     target_price: float,
     arrival_date: str,
-    detail_url: str = "https://kisaanbuddy.in/mandi",
+    detail_url: str = "https://www.kisaanbuddy.com/mandi",
+    db: Optional[Any] = None,
 ) -> Dict[str, Any]:
-    """Send an authenticated WhatsApp price notification via Meta WhatsApp Cloud API."""
+    """Send an authenticated WhatsApp price alert via the unified V2 transport/outbox."""
     clean_mobile = normalize_indian_mobile(recipient_phone)
     if len(clean_mobile) != 10:
         return {
@@ -105,11 +108,11 @@ async def send_whatsapp_alert(
             "error": "Invalid Indian mobile number. Must be 10 digits.",
         }
 
-    destination = f"91{clean_mobile}"
-
-    # Build the official approved template payload
-    # Template: Namaste {{1}}! Your KisaanBuddy mandi price alert has been triggered.
-    # Crop: {{2}} | Mandi: {{3}} | Modal: ₹{{4}}/qtl | Target: ₹{{5}}/qtl | Date: {{6}} | Link: {{7}}
+    destination = f"+91{clean_mobile}"
+    rendered_text = (
+        f"Namaste {farmer_name}! Mandi Alert: {commodity} at {mandi_name} "
+        f"reached ₹{int(modal_price)}/qtl (Target: ₹{int(target_price)}). Date: {arrival_date}."
+    )
     body_parameters = [
         {"type": "text", "text": farmer_name or "Kisaan"},
         {"type": "text", "text": commodity},
@@ -119,72 +122,73 @@ async def send_whatsapp_alert(
         {"type": "text", "text": str(arrival_date)},
         {"type": "text", "text": detail_url},
     ]
+    components = [{"type": "body", "parameters": body_parameters}]
 
-    payload = {
-        "messaging_product": "whatsapp",
-        "recipient_type": "individual",
-        "to": destination,
-        "type": "template",
-        "template": {
-            "name": WHATSAPP_TEMPLATE_NAME,
-            "language": {"code": "en"},
-            "components": [
-                {
-                    "type": "body",
-                    "parameters": body_parameters,
-                }
-            ],
-        },
-    }
+    # Check global WhatsApp opt-out if DB session is provided
+    if db is not None:
+        from db.models import WhatsAppConversation, WhatsAppUser
+        wa_user = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == destination).first()
+        conv = db.query(WhatsAppConversation).filter(WhatsAppConversation.normalized_phone == destination).first()
+        if (wa_user is not None and not wa_user.opted_in) or (conv is not None and not conv.opted_in):
+            return {
+                "success": False,
+                "status": "blocked_opt_out",
+                "error": "Farmer opted out of WhatsApp notifications.",
+                "rendered_text": rendered_text,
+            }
 
-    if not WHATSAPP_API_TOKEN or not WHATSAPP_PHONE_NUMBER_ID:
-        # Transparently record unconfigured gateway state without faking success
+    if not is_whatsapp_configured():
         log.warning("WhatsApp API credentials missing; message logged to queue as pending_credentials.")
         return {
             "success": False,
             "status": "pending_credentials",
             "message_id": None,
-            "error": "WhatsApp Cloud API credentials (WHATSAPP_API_TOKEN, WHATSAPP_PHONE_NUMBER_ID) not configured in production environment.",
-            "rendered_text": f"Namaste {farmer_name}! Mandi Alert: {commodity} at {mandi_name} reached ₹{int(modal_price)}/qtl (Target: ₹{int(target_price)}). Date: {arrival_date}.",
+            "error": "WhatsApp Cloud API credentials (WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID) not configured in production environment.",
+            "rendered_text": rendered_text,
         }
 
-    url = f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/{WHATSAPP_PHONE_NUMBER_ID}/messages"
-    headers = {
-        "Authorization": f"Bearer {WHATSAPP_API_TOKEN}",
-        "Content-Type": "application/json",
-    }
-
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            res = await client.post(url, json=payload, headers=headers)
-            res_data = res.json()
-
-            if res.status_code in (200, 201):
-                messages = res_data.get("messages", [])
-                msg_id = messages[0].get("id") if messages else None
-                return {
-                    "success": True,
-                    "status": "sent",
-                    "message_id": msg_id,
-                    "provider": "whatsapp_cloud_api",
-                }
-            else:
-                error_obj = res_data.get("error", {})
-                error_msg = error_obj.get("message") or f"HTTP {res.status_code}"
-                log.error("WhatsApp Cloud API error: %s", error_obj)
-                return {
-                    "success": False,
-                    "status": "failed",
-                    "error": error_msg,
-                    "provider": "whatsapp_cloud_api",
-                }
+        res_data = await whatsapp_client.send_template_message(
+            to_phone=destination,
+            template_name=WHATSAPP_TEMPLATE_NAME,
+            language_code="en",
+            components=components,
+        )
+        messages = res_data.get("messages", [])
+        msg_id = messages[0].get("id") if messages else None
+        if not msg_id:
+            return {
+                "success": False,
+                "status": "delivery_unknown",
+                "error": "Meta did not return a provider message ID.",
+                "provider": "whatsapp_cloud_api",
+                "rendered_text": rendered_text,
+            }
+        return {
+            "success": True,
+            "status": "sent",
+            "message_id": msg_id,
+            "provider": "whatsapp_cloud_api",
+            "rendered_text": rendered_text,
+        }
+    except WhatsAppAPIError as exc:
+        uncertain = bool((exc.details or {}).get("delivery_uncertain"))
+        log.error("WhatsApp Cloud API error for %s: %s", mask_phone_number(destination), exc)
+        return {
+            "success": False,
+            "status": "delivery_unknown" if uncertain else "failed",
+            "error": str(exc),
+            "provider": "whatsapp_cloud_api",
+            "rendered_text": rendered_text,
+        }
     except Exception as e:
-        log.exception("Failed to connect to WhatsApp Cloud API: %s", e)
+        log.exception("Failed to connect to WhatsApp Cloud API for %s: %s", mask_phone_number(destination), e)
         return {
             "success": False,
             "status": "failed",
             "error": str(e),
             "provider": "whatsapp_cloud_api",
+            "rendered_text": rendered_text,
         }
 
 

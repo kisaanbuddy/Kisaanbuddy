@@ -114,6 +114,7 @@ async def run_price_monitoring_cycle(db: Session) -> Dict[str, Any]:
                     modal_price=modal,
                     target_price=target,
                     arrival_date=obs_date_str,
+                    db=db,
                 )
 
                 wa_log = MandiNotificationLog(

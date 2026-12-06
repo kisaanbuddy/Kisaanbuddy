@@ -7,12 +7,12 @@ from datetime import datetime
 
 try:
     from sqlalchemy import (
-        Column, Integer, String, Float, Text, DateTime, Date, ForeignKey, Boolean, LargeBinary,
+        Column, Integer, String, Float, Text, DateTime, Date, ForeignKey, Boolean, LargeBinary, UniqueConstraint,
     )
     from sqlalchemy.orm import relationship
 except ImportError:
     # SQLAlchemy optional; module importable so schema tools can still run.
-    Column = Integer = String = Float = Text = DateTime = Date = ForeignKey = Boolean = LargeBinary = None  # type: ignore
+    Column = Integer = String = Float = Text = DateTime = Date = ForeignKey = Boolean = LargeBinary = UniqueConstraint = None  # type: ignore
     relationship = lambda *a, **k: None  # type: ignore
 
 from db.session import Base
@@ -1407,3 +1407,180 @@ if Column is not None:
         hit_count = Column(Integer, default=1, nullable=False)
         created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
         updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppConversation(Base):  # type: ignore[misc]
+        """Canonical WhatsApp V2 conversation keyed by (provider, phone_number_id, normalized_phone)."""
+        __tablename__ = "whatsapp_conversations"
+        __table_args__ = (
+            UniqueConstraint("provider", "phone_number_id", "normalized_phone", name="uq_wa_conv_identity"),
+        )
+        id = Column(Integer, primary_key=True, index=True)
+        provider = Column(String(32), default="meta_cloud_api", nullable=False)
+        phone_number_id = Column(String(64), default="default", nullable=False, index=True)
+        normalized_phone = Column(String(50), nullable=False, index=True)
+        user_id = Column(Integer, ForeignKey("users.id"), nullable=True, index=True)
+        language = Column(String(10), default="en", nullable=False)
+        state = Column(String(50), default="NEW_USER", nullable=False)
+        context_json = Column(Text, default="{}", nullable=False)
+        version = Column(Integer, default=1, nullable=False)
+        next_inbound_seq = Column(Integer, default=1, nullable=False)
+        last_completed_seq = Column(Integer, default=0, nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        opted_in = Column(Boolean, default=False, nullable=False)
+        session_expires_at = Column(DateTime, nullable=True)
+        last_inbound_at = Column(DateTime, nullable=True)
+        last_outbound_at = Column(DateTime, nullable=True)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+        updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppInboundEvent(Base):  # type: ignore[misc]
+        """Durable raw + normalized inbound WhatsApp event with DB-enforced dedup."""
+        __tablename__ = "whatsapp_inbound_events"
+        __table_args__ = (
+            UniqueConstraint("provider", "phone_number_id", "external_message_id", name="uq_wa_inbound_dedup"),
+        )
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id"), nullable=False, index=True)
+        provider = Column(String(32), default="meta_cloud_api", nullable=False)
+        phone_number_id = Column(String(64), default="default", nullable=False)
+        external_message_id = Column(String(128), nullable=False, index=True)
+        normalized_phone = Column(String(50), nullable=False, index=True)
+        sequence_number = Column(Integer, nullable=False)
+        correlation_id = Column(String(64), nullable=False, index=True)
+        message_type = Column(String(50), nullable=False)
+        raw_payload_json = Column(Text, nullable=False)
+        normalized_payload_json = Column(Text, nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        status = Column(String(30), default="received", nullable=False, index=True)
+        received_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppProcessingJob(Base):  # type: ignore[misc]
+        """Durable conversation-turn processing job with leases, fencing tokens, retry, and DLQ."""
+        __tablename__ = "whatsapp_processing_jobs"
+        id = Column(Integer, primary_key=True, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=False, unique=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id"), nullable=False, index=True)
+        sequence_number = Column(Integer, nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        status = Column(String(30), default="PENDING", nullable=False, index=True)
+        attempt_count = Column(Integer, default=0, nullable=False)
+        max_attempts = Column(Integer, default=5, nullable=False)
+        fencing_token = Column(Integer, default=0, nullable=False)
+        lease_token = Column(String(64), nullable=True)
+        lease_owner = Column(String(64), nullable=True)
+        lease_expires_at = Column(DateTime, nullable=True, index=True)
+        next_retry_at = Column(DateTime, nullable=True, index=True)
+        last_error_code = Column(String(100), nullable=True)
+        last_error_message = Column(Text, nullable=True)
+        completed_at = Column(DateTime, nullable=True)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+        updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppOutboundJob(Base):  # type: ignore[misc]
+        """Durable outbound delivery queue with 8-state lifecycle, multipart ordering, and unknown-delivery safety."""
+        __tablename__ = "whatsapp_outbound_jobs"
+        __table_args__ = (
+            UniqueConstraint("logical_message_id", "multipart_index", name="uq_wa_outbound_logical_part"),
+        )
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id"), nullable=True, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        logical_message_id = Column(String(100), nullable=False)
+        multipart_index = Column(Integer, default=0, nullable=False)
+        provider = Column(String(32), default="meta_cloud_api", nullable=False)
+        phone_number_id = Column(String(64), default="default", nullable=False)
+        normalized_phone = Column(String(50), nullable=False, index=True)
+        correlation_id = Column(String(64), nullable=False, index=True)
+        message_kind = Column(String(40), default="service", nullable=False)
+        payload_type = Column(String(40), default="text", nullable=False)
+        payload_json = Column(Text, nullable=False)
+        requires_opt_in = Column(Boolean, default=False, nullable=False)
+        requires_template_outside_window = Column(Boolean, default=False, nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        status = Column(String(30), default="PENDING", nullable=False, index=True)
+        attempt_count = Column(Integer, default=0, nullable=False)
+        max_attempts = Column(Integer, default=5, nullable=False)
+        fencing_token = Column(Integer, default=0, nullable=False)
+        lease_token = Column(String(64), nullable=True)
+        lease_owner = Column(String(64), nullable=True)
+        lease_expires_at = Column(DateTime, nullable=True, index=True)
+        next_retry_at = Column(DateTime, nullable=True, index=True)
+        provider_message_id = Column(String(128), nullable=True, unique=True, index=True)
+        status_rank = Column(Integer, default=0, nullable=False)
+        delivery_uncertain = Column(Boolean, default=False, nullable=False)
+        consent_checked_at = Column(DateTime, nullable=True)
+        last_error_code = Column(String(100), nullable=True)
+        last_error_message = Column(Text, nullable=True)
+        sent_at = Column(DateTime, nullable=True)
+        delivered_at = Column(DateTime, nullable=True)
+        read_at = Column(DateTime, nullable=True)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+        updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppDeliveryAttempt(Base):  # type: ignore[misc]
+        """Immutable per-attempt audit trail for outbound Meta Cloud API calls."""
+        __tablename__ = "whatsapp_delivery_attempts"
+        id = Column(Integer, primary_key=True, index=True)
+        outbound_job_id = Column(Integer, ForeignKey("whatsapp_outbound_jobs.id"), nullable=False, index=True)
+        attempt_number = Column(Integer, nullable=False)
+        fencing_token = Column(Integer, default=0, nullable=False)
+        worker_id = Column(String(64), nullable=True)
+        outcome = Column(String(40), nullable=False)
+        http_status = Column(Integer, nullable=True)
+        provider_message_id = Column(String(128), nullable=True)
+        error_code = Column(String(100), nullable=True)
+        error_message = Column(Text, nullable=True)
+        duration_ms = Column(Float, default=0.0, nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppStatusEvent(Base):  # type: ignore[misc]
+        """Raw Meta status webhook history and unmatched callback reconciliation store."""
+        __tablename__ = "whatsapp_status_events"
+        id = Column(Integer, primary_key=True, index=True)
+        provider = Column(String(32), default="meta_cloud_api", nullable=False)
+        phone_number_id = Column(String(64), nullable=True)
+        provider_message_id = Column(String(128), nullable=False, index=True)
+        status = Column(String(40), nullable=False)
+        status_rank = Column(Integer, default=0, nullable=False)
+        provider_timestamp = Column(String(64), nullable=True)
+        raw_payload_json = Column(Text, nullable=False)
+        matched_outbound_job_id = Column(Integer, ForeignKey("whatsapp_outbound_jobs.id"), nullable=True, index=True)
+        reconciled = Column(Boolean, default=False, nullable=False, index=True)
+        applied = Column(Boolean, default=False, nullable=False)
+        ignore_reason = Column(String(100), nullable=True)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppWorkerHeartbeat(Base):  # type: ignore[misc]
+        """Persistent health & liveness heartbeat for independent background workers."""
+        __tablename__ = "whatsapp_worker_heartbeats"
+        worker_name = Column(String(80), primary_key=True)
+        worker_role = Column(String(40), nullable=False)
+        last_heartbeat_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+        processed_count = Column(Integer, default=0, nullable=False)
+        failed_count = Column(Integer, default=0, nullable=False)
+        details_json = Column(Text, nullable=True)
+
+
+    class WhatsAppObservabilityCounter(Base):  # type: ignore[misc]
+        """Durable database-backed metric counters surviving restarts."""
+        __tablename__ = "whatsapp_observability_counters"
+        metric_name = Column(String(100), primary_key=True)
+        metric_value = Column(Integer, default=0, nullable=False)
+        updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppIdempotentAction(Base):  # type: ignore[misc]
+        """Idempotency ledger preventing duplicate business side effects across turn retries."""
+        __tablename__ = "whatsapp_idempotent_actions"
+        id = Column(Integer, primary_key=True, index=True)
+        action_key = Column(String(128), unique=True, nullable=False)
+        action_type = Column(String(60), nullable=False)
+        result_json = Column(Text, nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

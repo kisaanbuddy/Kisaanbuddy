@@ -31,7 +31,14 @@ class TestWhatsAppEndToEndJourneys(unittest.IsolatedAsyncioTestCase):
         if engine:
             Base.metadata.create_all(bind=engine)
         self.db = SessionLocal()
+        from db.models import WhatsAppConversation, WhatsAppDeliveryAttempt, WhatsAppInboundEvent, WhatsAppOutboundJob, WhatsAppProcessingJob, WhatsAppStatusEvent
         self.db.query(DiseaseDetection).delete()
+        self.db.query(WhatsAppStatusEvent).delete()
+        self.db.query(WhatsAppDeliveryAttempt).delete()
+        self.db.query(WhatsAppOutboundJob).delete()
+        self.db.query(WhatsAppProcessingJob).delete()
+        self.db.query(WhatsAppInboundEvent).delete()
+        self.db.query(WhatsAppConversation).delete()
         self.db.query(WhatsAppInboxJob).delete()
         # Returning-user journeys require durable subscriber records, not cache-only state.
         for i in range(2, 9):

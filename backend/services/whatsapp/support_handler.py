@@ -35,6 +35,20 @@ def create_support_ticket(
     """
     ticket_id = generate_ticket_id()
 
+    from services.whatsapp.v2_adapter import get_active_turn_collector
+    collector = get_active_turn_collector()
+    if collector is not None:
+        collector.business_actions.append(
+            {
+                "type": "create_support_ticket",
+                "idempotency_key": f"ticket_{collector.inbound_event_id}_{len(collector.business_actions)}",
+                "ticket_id": ticket_id,
+                "farmer_name": farmer_name,
+                "query_summary": query_summary or "Farmer requested agricultural assistance via WhatsApp.",
+            }
+        )
+        return ticket_id
+
     # Look up linked user account if exists
     user = db.query(User).filter(User.phone_number == phone_number).first()
     user_id = user.id if user else None

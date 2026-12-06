@@ -67,6 +67,8 @@ services:
         sync: false   # set in dashboard; never hardcode credentials in repo
       - key: WHATSAPP_MOCK_MODE
         value: "false"
+      - key: WHATSAPP_EMBEDDED_WORKERS
+        value: "false"
       - key: WHATSAPP_ACCESS_TOKEN
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
@@ -89,3 +91,51 @@ services:
         sync: false
       - key: WHATSAPP_TEST_ACCESS_TOKEN
         sync: false
+
+  - type: worker
+    name: krishiai-whatsapp-worker
+    runtime: python
+    plan: starter
+    region: oregon
+    branch: main
+    rootDir: backend
+    buildCommand: "pip install --no-cache-dir -r requirements.txt"
+    startCommand: "python worker.py"
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: DEBUG
+        value: "False"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DATA_GOV_API_KEY
+        sync: false
+      - key: OPENWEATHERMAP_API_KEY
+        sync: false
+      - key: WHATSAPP_MOCK_MODE
+        value: "false"
+      - key: WHATSAPP_SIGNATURE_VERIFICATION
+        value: "true"
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_API_VERSION
+        value: "v21.0"
+      - key: WHATSAPP_TEST_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_TEST_ACCESS_TOKEN
+        sync: false
+      - key: FRONTEND_BASE_URL
+        value: "https://www.kisaanbuddy.com"

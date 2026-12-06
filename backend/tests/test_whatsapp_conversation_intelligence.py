@@ -67,7 +67,14 @@ class TestWhatsAppConversationIntelligence(unittest.IsolatedAsyncioTestCase):
         self.db: Session = SessionLocal()
         self.test_phones = [f"+9198000000{i:02d}" for i in range(1, 25)]
         # Clean up any state or records for these test phone numbers
+        from db.models import WhatsAppConversation, WhatsAppDeliveryAttempt, WhatsAppInboundEvent, WhatsAppOutboundJob, WhatsAppProcessingJob, WhatsAppStatusEvent
         self.db.query(DiseaseDetection).delete()
+        self.db.query(WhatsAppStatusEvent).delete()
+        self.db.query(WhatsAppDeliveryAttempt).delete()
+        self.db.query(WhatsAppOutboundJob).delete()
+        self.db.query(WhatsAppProcessingJob).delete()
+        self.db.query(WhatsAppInboundEvent).delete()
+        self.db.query(WhatsAppConversation).delete()
         self.db.query(WhatsAppInboxJob).delete()
         for p in self.test_phones:
             self.db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == p).delete()

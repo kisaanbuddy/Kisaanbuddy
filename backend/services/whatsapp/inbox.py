@@ -43,6 +43,14 @@ def claim_job(db):
 
 
 async def process_one():
+    from services.whatsapp.v2_workers import process_one_conversation_job, process_one_outbound_job
+
+    worked_v2 = await process_one_conversation_job()
+    while await process_one_outbound_job():
+        worked_v2 = True
+    if worked_v2:
+        return True
+
     from services.whatsapp.service import whatsapp_service
     from services.whatsapp.client import whatsapp_client
     with SessionLocal() as db:

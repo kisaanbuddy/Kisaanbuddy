@@ -108,9 +108,13 @@ async def lifespan(app: FastAPI):
         log.error("DB init error: %s", e)
 
     import asyncio
-    from services.whatsapp.inbox import run_worker
+    from services.whatsapp.v2_workers import run_all_workers
     from core.config import is_whatsapp_configured
-    inbox_worker = asyncio.create_task(run_worker()) if is_whatsapp_configured() else None
+    v2_workers_task = (
+        asyncio.create_task(run_all_workers())
+        if getattr(settings, "WHATSAPP_EMBEDDED_WORKERS", False) and is_whatsapp_configured()
+        else None
+    )
     from services.mandi_watchlist import run_worker as run_mandi_worker
     mandi_worker = asyncio.create_task(run_mandi_worker())
     try:
@@ -121,10 +125,10 @@ async def lifespan(app: FastAPI):
             await mandi_worker
         except asyncio.CancelledError:
             pass
-        if inbox_worker:
-            inbox_worker.cancel()
+        if v2_workers_task:
+            v2_workers_task.cancel()
             try:
-                await inbox_worker
+                await v2_workers_task
             except asyncio.CancelledError:
                 pass
 
