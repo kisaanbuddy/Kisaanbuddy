@@ -20,7 +20,8 @@ from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
 from api.auth import require_admin, get_current_user
-from core.config import is_whatsapp_configured, settings
+from core.config import is_whatsapp_configured, settings, validate_whatsapp_settings
+from core.rate_limit import exempt_rate_limit
 from db.models import DiseaseDetection, WhatsAppMessage, WhatsAppSupportTicket, WhatsAppUser
 from db.session import get_db
 from schemas.whatsapp import (
@@ -107,6 +108,7 @@ async def resolve_inbox_job(
 # 1. Meta Webhook Verification (GET) & Event Ingestion (POST)
 # ---------------------------------------------------------------------------
 @router.get("/webhook")
+@exempt_rate_limit
 async def verify_webhook(
     request: Request,
     hub_mode: Optional[str] = Query(None, alias="hub.mode"),
@@ -125,6 +127,7 @@ async def verify_webhook(
 
 
 @router.post("/webhook")
+@exempt_rate_limit
 async def receive_webhook(
     request: Request,
     background_tasks: BackgroundTasks,
@@ -210,6 +213,7 @@ async def check_health(db: Session = Depends(get_db)):
     return WhatsAppHealthResponse(
         status="configured" if configured else "unconfigured",
         configured=configured,
+        mock_mode=bool(getattr(settings, "WHATSAPP_MOCK_MODE", False)),
         phone_number_id_set=bool(phone_id),
         test_phone_number_id_set=bool(test_phone_id),
         access_token_set=bool(token),
@@ -217,6 +221,7 @@ async def check_health(db: Session = Depends(get_db)):
         verify_token_set=bool(vtoken),
         redis_connected=bool(settings.REDIS_URL),
         message_count_24h=msg_count_24h,
+        validation_errors=validate_whatsapp_settings().get("errors", []),
     )
 
 
@@ -371,7 +376,8 @@ async def request_data_erasure(
     from services.whatsapp.conversation import session_key, sessions
     await state_manager.clear_state(normalized, db=db)
     await sessions.delete(session_key(normalized))
-    log.info("DPDP Erasure executed for %s: deleted %d msgs, %d tickets", normalized, msgs_deleted, tickets_deleted)
+    from services.whatsapp.observability import mask_phone_number
+    log.info("DPDP Erasure executed for %s: deleted %d msgs, %d tickets", mask_phone_number(normalized), msgs_deleted, tickets_deleted)
     return {
         "status": "erased",
         "phone_number": normalized,

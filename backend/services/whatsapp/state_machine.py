@@ -22,6 +22,7 @@ except ImportError:
 from core.config import settings
 from db.models import WhatsAppUser
 from db.session import SessionLocal
+from services.whatsapp.observability import mask_phone_number
 
 log = logging.getLogger(__name__)
 
@@ -114,7 +115,7 @@ class ConversationStateManager:
                         state_enum = WhatsAppState.MAIN_MENU
                     return state_enum, parsed, False
             except Exception as e:
-                log.warning("Error reading state from Redis for %s: %s", phone_number, e)
+                log.warning("Error reading state from Redis for %s: %s", mask_phone_number(phone_number), e)
 
         # 2. Check local in-memory store
         entry = _LOCAL_SESSION_STORE.get(phone_number) if db is None else None
@@ -166,7 +167,7 @@ class ConversationStateManager:
                         return WhatsAppState.SESSION_EXPIRED, ctx, True
                     return state_enum, ctx, False
             except Exception as e:
-                log.warning("Database fallback state query failed for %s: %s", phone_number, e)
+                log.warning("Database fallback state query failed for %s: %s", mask_phone_number(phone_number), e)
             finally:
                 if should_close and session:
                     session.close()
@@ -199,7 +200,7 @@ class ConversationStateManager:
             try:
                 await r.set(self._make_key(phone_number), serialized, ex=ttl_seconds)
             except Exception as e:
-                log.warning("Error writing state to Redis for %s: %s", phone_number, e)
+                log.warning("Error writing state to Redis for %s: %s", mask_phone_number(phone_number), e)
 
         # Tier 2: In-memory cache
         _LOCAL_SESSION_STORE[phone_number] = (now + ttl_seconds, updated_ctx)
@@ -225,7 +226,7 @@ class ConversationStateManager:
                     session.rollback()
                 except Exception:
                     pass
-                log.warning("Failed persisting WhatsApp state to DB for %s: %s", phone_number, e)
+                log.warning("Failed persisting WhatsApp state to DB for %s: %s", mask_phone_number(phone_number), e)
             finally:
                 if should_close and session:
                     session.close()
@@ -239,7 +240,7 @@ class ConversationStateManager:
             try:
                 await r.delete(self._make_key(phone_number))
             except Exception as e:
-                log.warning("Error clearing state in Redis for %s: %s", phone_number, e)
+                log.warning("Error clearing state in Redis for %s: %s", mask_phone_number(phone_number), e)
 
         _LOCAL_SESSION_STORE.pop(phone_number, None)
 
@@ -262,7 +263,7 @@ class ConversationStateManager:
                     session.rollback()
                 except Exception:
                     pass
-                log.warning("Failed clearing WhatsApp state in DB for %s: %s", phone_number, e)
+                log.warning("Failed clearing WhatsApp state in DB for %s: %s", mask_phone_number(phone_number), e)
             finally:
                 if should_close and session:
                     session.close()

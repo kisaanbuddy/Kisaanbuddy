@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from db.models import User, WhatsAppSupportTicket
 from services.whatsapp.localization import get_text
+from services.whatsapp.observability import mask_phone_number
 
 log = logging.getLogger(__name__)
 
@@ -52,5 +53,5 @@ def create_support_ticket(
     db.commit()
     db.refresh(ticket)
 
-    log.info("Created WhatsApp support ticket %s for %s", ticket_id, phone_number)
+    log.info("Created WhatsApp support ticket %s for %s", ticket_id, mask_phone_number(phone_number))
     return ticket_id

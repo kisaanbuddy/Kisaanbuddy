@@ -22,6 +22,7 @@ from services.disease_knowledge_engine import (
     query_knowledge_base,
 )
 from services.whatsapp.localization import get_text
+from services.whatsapp.observability import mask_phone_number
 from services.whatsapp.security import generate_secure_link_token
 
 log = logging.getLogger(__name__)
@@ -105,7 +106,7 @@ async def process_crop_doctor_image(
     # 1. Validate image
     is_valid, reason = validate_crop_image(image_bytes, mime_type)
     if not is_valid:
-        log.warning("Rejected crop image from %s: %s", phone_number, reason)
+        log.warning("Rejected crop image from %s: %s", mask_phone_number(phone_number), reason)
         return {
             "success": False,
             "error_type": "invalid_image",
@@ -113,7 +114,7 @@ async def process_crop_doctor_image(
         }
 
     # 2. Save image to disk
-    ext = ".jpg" if "jpeg" in mime_type or "jpg" in mime_type else ".png"
+    ext = ".webp" if "webp" in mime_type else (".jpg" if "jpeg" in mime_type or "jpg" in mime_type else ".png")
     stored_image_url = save_crop_image(image_bytes, ext=ext)
 
     # 3. Execute actual Crop Doctor ML inference

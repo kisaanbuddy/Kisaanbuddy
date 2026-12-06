@@ -201,6 +201,7 @@ class WhatsAppIntegrationStats(BaseModel):
 class WhatsAppHealthResponse(BaseModel):
     status: str
     configured: bool
+    mock_mode: bool = False
     phone_number_id_set: bool
     test_phone_number_id_set: bool = False
     access_token_set: bool
@@ -208,6 +209,7 @@ class WhatsAppHealthResponse(BaseModel):
     verify_token_set: bool
     redis_connected: bool
     message_count_24h: int
+    validation_errors: List[str] = Field(default_factory=list)
 
 
 class WhatsAppTestSendRequest(BaseModel):

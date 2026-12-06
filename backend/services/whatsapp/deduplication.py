@@ -54,8 +54,13 @@ class Deduplicator:
         event_id: str,
         ttl_seconds: int = 86400,
         db: Optional[Session] = None,
+        write_cache: bool = True,
     ) -> bool:
-        """Returns True if event_id was already processed within ttl_seconds; otherwise records it and returns False."""
+        """Returns True if event_id was already processed within ttl_seconds.
+
+        When write_cache is False, checks caches and DB read-only so callers can
+        commit durable DB uniqueness first and then invoke mark_processed().
+        """
         if not event_id:
             return False
 
@@ -64,8 +69,11 @@ class Deduplicator:
         if r:
             try:
                 key = f"wa_dedup:{event_id}"
-                was_set = await r.set(key, "1", ex=ttl_seconds, nx=True)
-                if not bool(was_set):
+                if write_cache:
+                    was_set = await r.set(key, "1", ex=ttl_seconds, nx=True)
+                    if not bool(was_set):
+                        return True
+                elif await r.exists(key):
                     return True
             except Exception as e:
                 log.warning("Redis dedup check error (%s); falling back to memory/db.", e)
@@ -103,7 +111,8 @@ class Deduplicator:
                 if should_close and session:
                     session.close()
 
-        _IN_MEMORY_DEDUP_CACHE[event_id] = now + ttl_seconds
+        if write_cache:
+            _IN_MEMORY_DEDUP_CACHE[event_id] = now + ttl_seconds
         return False
 
     async def mark_processed(self, event_id: str, ttl_seconds: int = 86400) -> None:

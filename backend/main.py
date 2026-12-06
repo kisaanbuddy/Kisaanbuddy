@@ -18,24 +18,13 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from core.config import settings, validate_production_settings
-
-# ---------------------------------------------------------------------------
-# Rate limiting (optional — system keeps working if slowapi isn't installed)
-# ---------------------------------------------------------------------------
-try:
-    from slowapi import Limiter, _rate_limit_exceeded_handler
-    from slowapi.errors import RateLimitExceeded
-    from slowapi.middleware import SlowAPIMiddleware
-    from slowapi.util import get_remote_address
-
-    _HAS_SLOWAPI = True
-    limiter = Limiter(
-        key_func=get_remote_address,
-        default_limits=[f"{settings.RATE_LIMIT_PER_MINUTE}/minute"],
-    )
-except ImportError:  # pragma: no cover
-    _HAS_SLOWAPI = False
-    limiter = None
+from core.rate_limit import (
+    _HAS_SLOWAPI,
+    RateLimitExceeded,
+    SlowAPIMiddleware,
+    _rate_limit_exceeded_handler,
+    limiter,
+)
 
 # ---------------------------------------------------------------------------
 # Orchestrator + routers
@@ -87,8 +76,12 @@ async def lifespan(app: FastAPI):
         from db.session import engine, Base
         from db import models
         if engine:
-            Base.metadata.create_all(bind=engine)
-            log.info("Database tables created/verified.")
+            env_clean = (getattr(settings, "ENVIRONMENT", "") or "").strip().lower()
+            if settings.DEBUG or env_clean in {"development", "dev", "local", "test"}:
+                Base.metadata.create_all(bind=engine)
+                log.info("Database tables created/verified (development/test mode).")
+            else:
+                log.info("Production mode: relying on Alembic migrations (skipping Base.metadata.create_all).")
             try:
                 from core.config import is_dev_founder_seeding_enabled
                 if is_dev_founder_seeding_enabled():

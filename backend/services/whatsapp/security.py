@@ -165,7 +165,8 @@ def verify_secure_link_token(token: str) -> Optional[Dict[str, Any]]:
 
         exp_ts = int(exp_ts_str)
         if time.time() > exp_ts:
-            log.warning("Token expired for phone %s, exp=%s", phone, exp_ts)
+            from services.whatsapp.observability import mask_phone_number
+            log.warning("Token expired for phone %s, exp=%s", mask_phone_number(phone), exp_ts)
             return None
 
         secret = (settings.JWT_SECRET or "kisaanbuddy-link-secret").encode("utf-8")

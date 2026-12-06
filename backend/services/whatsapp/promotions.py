@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from core.config import settings
 from db.models import WhatsAppMessage, WhatsAppUser
 from services.whatsapp.client import whatsapp_client
+from services.whatsapp.observability import mask_phone_number
 from services.whatsapp.pricing import evaluate_message_cost
 from services.whatsapp.security import normalize_phone_number
 
@@ -36,7 +37,7 @@ def record_opt_out(phone_number: str, db: Session, source: str = "whatsapp_stop"
         wa_user.opted_out_at = datetime.utcnow()
         wa_user.consent_source = source
         db.commit()
-        log.info("Recorded promotional opt-out for %s via %s", norm_phone, source)
+        log.info("Recorded promotional opt-out for %s via %s", mask_phone_number(norm_phone), source)
         return True
     return False
 
@@ -50,7 +51,7 @@ def record_opt_in(phone_number: str, db: Session, source: str = "whatsapp_start"
         wa_user.opted_in_at = datetime.utcnow()
         wa_user.consent_source = source
         db.commit()
-        log.info("Recorded promotional opt-in for %s via %s", norm_phone, source)
+        log.info("Recorded promotional opt-in for %s via %s", mask_phone_number(norm_phone), source)
         return True
     return False
 
@@ -73,9 +74,9 @@ async def send_farming_update(
     phone = normalize_phone_number(recipient_phone)
     wa_user = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == phone).first()
 
-    # 1. Explicit Consent Check
-    if wa_user and not wa_user.opted_in:
-        log.info("Blocked announcement for %s: farmer opted out (opted_in=False)", phone)
+    # 1. Explicit Consent Check (fail closed when opted out OR unknown user without opt-in)
+    if not wa_user or not wa_user.opted_in:
+        log.info("Blocked announcement for %s: farmer has not opted in", mask_phone_number(phone))
         return {
             "status": "blocked_opt_out",
             "message": "Farmer has opted out of promotional notifications.",
@@ -93,7 +94,7 @@ async def send_farming_update(
             .first()
         )
         if existing:
-            log.info("Blocked duplicate announcement for %s in campaign %s", phone, campaign_id)
+            log.info("Blocked duplicate announcement for %s in campaign %s", mask_phone_number(phone), campaign_id)
             return {
                 "status": "duplicate",
                 "message": "Announcement already delivered to this recipient.",
@@ -105,6 +106,17 @@ async def send_farming_update(
     last_active = wa_user.last_active_at if wa_user and wa_user.last_active_at else None
     within_window = bool(last_active and (now - last_active) < timedelta(hours=CUSTOMER_CARE_WINDOW_HOURS))
 
+    if not within_window and not template_name:
+        log.warning(
+            "Blocked announcement for %s: outside 24h window without an approved template.",
+            mask_phone_number(phone),
+        )
+        return {
+            "status": "blocked_window",
+            "message": "Recipient is outside the 24-hour customer care window and no approved template was provided.",
+            "phone_number": phone,
+        }
+
     campaign_tag = f"\n\n<!-- CAMPAIGN:{campaign_id} -->" if campaign_id else ""
     full_text = f"📢 *{title}*\n\n{body}{campaign_tag}"
 
@@ -112,12 +124,7 @@ async def send_farming_update(
 
     try:
         wamid = None
-        if within_window or not template_name:
-            if not within_window and not template_name:
-                log.warning(
-                    "Recipient %s outside 24h window without template. Meta policy requires template.",
-                    phone,
-                )
+        if within_window:
             res = await whatsapp_client.send_text_message(
                 recipient_phone=phone,
                 body=full_text,
@@ -159,7 +166,7 @@ async def send_farming_update(
 
     except Exception as exc:
         db.rollback()
-        log.exception("Failed sending farming update to %s: %s", phone, exc)
+        log.exception("Failed sending farming update to %s: %s", mask_phone_number(phone), exc)
         return {
             "status": "failed",
             "error": str(exc),

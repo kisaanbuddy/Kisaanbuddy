@@ -92,7 +92,7 @@ class Settings(BaseSettings):
 
     # --- SMS / OTP Provider Settings ---
     OTP_PROVIDER: str = "2factor"
-    TWOFACTOR_API_KEY: Optional[str] = "3dee1f51-ace8-11f1-90d7-0200cd936042"
+    TWOFACTOR_API_KEY: Optional[str] = None
     OTP_EXPIRY_MINUTES: int = 5
     OTP_RESEND_SECONDS: int = 30
     MAX_OTP_ATTEMPTS: int = 5
@@ -119,6 +119,7 @@ class Settings(BaseSettings):
     WHATSAPP_API_VERSION: str = "v21.0"
     WHATSAPP_TEST_RECIPIENT: Optional[str] = None
     WHATSAPP_SIGNATURE_VERIFICATION: bool = True
+    WHATSAPP_MOCK_MODE: bool = False
     WHATSAPP_MONTHLY_BUDGET_INR: float = 5000.0
     FRONTEND_BASE_URL: str = "https://www.kisaanbuddy.com"
 
@@ -170,15 +171,66 @@ def is_whatsapp_configured() -> bool:
     """Check if WhatsApp Cloud API has minimal necessary credentials configured."""
     token = (settings.WHATSAPP_ACCESS_TOKEN or settings.WHATSAPP_TEST_ACCESS_TOKEN or "").strip()
     phone_id = (settings.WHATSAPP_PHONE_NUMBER_ID or settings.WHATSAPP_TEST_PHONE_NUMBER_ID or "").strip()
-    placeholder_tokens = {"", "YOUR_WHATSAPP_ACCESS_TOKEN", "placeholder", "test"}
-    placeholder_ids = {"", "YOUR_PHONE_NUMBER_ID", "placeholder", "test"}
+    placeholder_tokens = {"", "YOUR_WHATSAPP_ACCESS_TOKEN", "your_system_user_access_token_here", "placeholder", "test"}
+    placeholder_ids = {"", "YOUR_PHONE_NUMBER_ID", "your_phone_number_id_here", "placeholder", "test"}
     return bool(token and token not in placeholder_tokens and phone_id and phone_id not in placeholder_ids)
+
+
+def validate_whatsapp_settings() -> dict:
+    """Validate WhatsApp configuration readiness without breaking unrelated web routes."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    configured = is_whatsapp_configured()
+    mock_mode = bool(getattr(settings, "WHATSAPP_MOCK_MODE", False))
+
+    if not settings.DEBUG and mock_mode:
+        errors.append("WHATSAPP_MOCK_MODE must be false when DEBUG=false.")
+
+    has_any_wa = any(
+        bool((getattr(settings, field, None) or "").strip())
+        for field in (
+            "WHATSAPP_ACCESS_TOKEN",
+            "WHATSAPP_PHONE_NUMBER_ID",
+            "WHATSAPP_APP_SECRET",
+            "WHATSAPP_VERIFY_TOKEN",
+            "WHATSAPP_TEST_PHONE_NUMBER_ID",
+            "WHATSAPP_TEST_ACCESS_TOKEN",
+        )
+    )
+
+    if configured:
+        if not (settings.WHATSAPP_VERIFY_TOKEN or "").strip():
+            errors.append("WHATSAPP_VERIFY_TOKEN must be configured when WhatsApp is enabled.")
+        if not settings.DEBUG:
+            if not settings.WHATSAPP_SIGNATURE_VERIFICATION:
+                errors.append("WHATSAPP_SIGNATURE_VERIFICATION must be true when DEBUG=false.")
+            if not (settings.WHATSAPP_APP_SECRET or "").strip():
+                errors.append("WHATSAPP_APP_SECRET must be configured when DEBUG=false.")
+        elif not (settings.WHATSAPP_APP_SECRET or "").strip():
+            warnings.append("WHATSAPP_APP_SECRET is unset (allowed only in DEBUG mode).")
+    elif has_any_wa:
+        errors.append("Partial WhatsApp configuration detected: both access token and phone_number_id are required.")
+
+    return {
+        "configured": configured,
+        "mock_mode": mock_mode,
+        "ready": configured and not errors,
+        "errors": errors,
+        "warnings": warnings,
+    }
 
 
 def validate_production_settings() -> None:
     """Require a stable signing secret and secure administrator settings outside local development."""
     if not settings.DEBUG and getattr(settings, "ENABLE_DEV_FOUNDER_SEEDING", False):
         raise RuntimeError("ENABLE_DEV_FOUNDER_SEEDING must never be enabled when DEBUG is false.")
+
+    if not settings.DEBUG and getattr(settings, "WHATSAPP_MOCK_MODE", False):
+        raise RuntimeError("WHATSAPP_MOCK_MODE must never be enabled when DEBUG is false.")
+
+    wa_validation = validate_whatsapp_settings()
+    if not settings.DEBUG and wa_validation["errors"] and wa_validation["configured"]:
+        raise RuntimeError("; ".join(wa_validation["errors"]))
 
     insecure_values = {
         "",

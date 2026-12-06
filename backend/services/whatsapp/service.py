@@ -207,10 +207,9 @@ class WhatsAppService:
                         if not msg_id:
                             continue
 
-                        # Idempotency check: discard duplicate webhook retries
-                        # HTTP acknowledgements rely on committed DB uniqueness. A cache
-                        # claim made before commit must never hide a lost webhook retry.
-                        is_dup = await deduplicator.is_duplicate(msg_id, db=session) if background_tasks is None else False
+                        # Idempotency check: discard duplicate webhook retries without
+                        # writing cache entries before DB commit succeeds.
+                        is_dup = await deduplicator.is_duplicate(msg_id, db=session, write_cache=False) if background_tasks is None else False
                         if is_dup:
                             log.info("Discarding duplicate webhook message ID %s", msg_id)
                             continue
@@ -317,8 +316,8 @@ class WhatsAppService:
                     created_at=datetime.utcnow(),
                 )
                 db.add(wa_user)
-            else:
-                wa_user.last_active_at = datetime.utcnow()
+            # Do NOT overwrite an existing user's last_active_at before state_manager
+            # evaluates 24h session expiry in process_message_turn().
 
             inbound_audit = WhatsAppMessage(
                 message_id=norm.message_id or msg_id,
@@ -381,7 +380,7 @@ class WhatsAppService:
                     sender_phone_number_id=sender_phone_number_id,
                 )
             except Exception as e:
-                log.exception("Unhandled error processing WhatsApp message turn for %s: %s", phone_number, e)
+                log.exception("Unhandled error processing WhatsApp message turn for %s: %s", mask_phone_number(phone_number), e)
 
     async def process_message_turn(
         self,
@@ -1075,6 +1074,14 @@ class WhatsAppService:
                 error_detail=str(e),
             )
             raise e
+        finally:
+            try:
+                user_rec = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == phone_number).first()
+                if user_rec:
+                    user_rec.last_active_at = datetime.utcnow()
+                    db.commit()
+            except Exception:
+                db.rollback()
 
     async def _handle_menu_choice(
         self,
@@ -1204,7 +1211,7 @@ class WhatsAppService:
             await self._send_text(phone_number, answer, db, sender_phone_number_id=sender_phone_number_id)
             await state_manager.set_state(phone_number, WhatsAppState.CROP_DOCTOR_RESULT, db=db)
         except Exception as exc:
-            log.exception("Crop Doctor processing error for %s: %s", phone_number, exc)
+            log.exception("Crop Doctor processing error for %s: %s", mask_phone_number(phone_number), exc)
             err_msg = get_text("crop_doctor_inference_error", language)
             await self._send_text(phone_number, err_msg, db, sender_phone_number_id=sender_phone_number_id)
 
@@ -1327,7 +1334,7 @@ class WhatsAppService:
                 raise WhatsAppAPIError("Meta did not return a message ID", details={"delivery_uncertain": True})
             self._record_outbound_message(phone_number, text, "text", wamid, db)
         except Exception as e:
-            log.warning("Failed sending outbound text to %s: %s", phone_number, e)
+            log.warning("Failed sending outbound text to %s: %s", mask_phone_number(phone_number), e)
             self._record_outbound_message(phone_number, text, "text", None, db, error=str(e))
             raise
 
