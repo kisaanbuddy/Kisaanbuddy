@@ -1,38 +1,54 @@
 # 17 — Actual Test Execution Results
 
 > **Branch:** `whatsapp-v2/phase1-integration`  
-> **Execution Environment:** Isolated Python 3.11.9 venv (`pytest 9.2.0`, `pytest-asyncio`, SQLite) on Windows (`no torch`, `no PostgreSQL`, `no Docker`, `no Node.js`)
+> **Execution Toolchains:** Isolated Python `3.11.9` venv (`pytest 9.2.0`, `pytest-asyncio 1.5.0`, `pytest-cov 7.1.0`, `torch 2.15.0+cpu`, SQLite) + Official Node.js `v20.18.1` (`frontend-next/node_modules`) on Windows (`No PostgreSQL Server`, `No Docker`)
 
 ---
 
-## 1. Final Post-Edit Combined Verification Run
+## 1. Non-Duplicated Final Verification Matrix (Post-Closure Code State)
 
-### A. SEO Source Invariants
-Command: `python scripts/test_seo_source_invariants.py`
-- **Result:** `ALL SOURCE SEO INVARIANTS PASSED (24 public routes, 14 noindex routes).`
+### A. WhatsApp Phase 1, Legacy & Migration 006 (`14` test modules, with `--cov`)
+Command:
+```powershell
+pytest -v -s --cov=services.whatsapp --cov=api.whatsapp --cov-report=term-missing `
+  tests/test_whatsapp_phase1_workstream1b.py `
+  tests/test_whatsapp_phase1_invariants_closure.py `
+  tests/test_whatsapp_phase1_v2_matrix.py `
+  tests/test_whatsapp_phase1_failure_injection_and_benchmark.py `
+  tests/test_whatsapp_phase1_postgresql_concurrency.py `
+  tests/test_whatsapp_unit.py tests/test_whatsapp_integration.py tests/test_whatsapp_e2e.py `
+  tests/test_whatsapp_conversation_intelligence.py tests/test_whatsapp_dual_routing_and_migration.py `
+  tests/test_whatsapp_production_reliability.py tests/test_whatsapp_enterprise.py `
+  tests/test_whatsapp_reality_first.py tests/test_migration_006.py
+```
+- **Result:** **`259 passed, 0 failed, 4 skipped`** (`263` collected) in **`219.30s`**
+  - The `4 skipped` items are the executable real-PostgreSQL tests in `tests/test_whatsapp_phase1_postgresql_concurrency.py` when `TEST_POSTGRES_URL` is absent locally.
+  - Measured coverage: `74%` across `services.whatsapp` + `api.whatsapp` (`3311` stmts, `846` missed); breakdown in [22_FINAL_ARCHITECTURE_VERIFICATION.md](file:///C:/Users/hellb/Kisaanbuddy/docs/whatsapp-v2/phase1/22_FINAL_ARCHITECTURE_VERIFICATION.md).
 
-### B. Combined WhatsApp Phase 1 + Workstream 1B + 95-Scenario Matrix + 20 Failure-Injection + Legacy + Migration 006
-Command: `pytest -q tests/test_whatsapp_phase1_workstream1b.py tests/test_whatsapp_phase1_v2_matrix.py tests/test_whatsapp_unit.py tests/test_whatsapp_integration.py tests/test_whatsapp_e2e.py tests/test_whatsapp_conversation_intelligence.py tests/test_whatsapp_dual_routing_and_migration.py tests/test_whatsapp_production_reliability.py tests/test_whatsapp_enterprise.py tests/test_whatsapp_reality_first.py tests/test_migration_006.py -k "not TestPhase1Benchmark100Farmers1000Messages" tests/test_whatsapp_phase1_failure_injection_and_benchmark.py`
-- **Result:** **`252 passed, 0 failed, 1 deselected (benchmark), 18 warnings in 108.21s`**
-  - `test_whatsapp_phase1_workstream1b.py`: `7 passed`
-  - `test_whatsapp_phase1_v2_matrix.py` (`T1-001`..`T1-095`): `96 passed`
-  - `test_whatsapp_phase1_failure_injection_and_benchmark.py::TestPhase1FailureInjection20`: `20 passed`
-  - All 8 existing WhatsApp suites (`test_whatsapp_unit`, `integration`, `e2e`, `conversation_intelligence`, `dual_routing_and_migration`, `production_reliability`, `enterprise`, `reality_first`): `128 passed`
-  - `test_migration_006.py`: `1 passed`
+### B. Clean Shared Website Backend Suites (`22` test modules)
+Command (`pytest -q` across `test_agri_support_directory.py`, `test_chatbot_advisor.py`, `test_contextual_weather.py`, `test_disease_advisory_engine.py`, `test_farmer_profile.py`, `test_founder_admin_security.py`, `test_mandi_preferences.py`, `test_mandi_price_redesign.py`, `test_mandi_release.py`, `test_otp_auth.py`, `test_pilot_otp_consent.py`, `test_pilot_security.py`, `test_pilot_storage.py`, `test_production_hardening.py`, `test_sarvam.py`, `test_satellite_intelligence.py`, `test_schemes_assistant.py`, `test_sensor.py`, `test_voice_api_endpoints.py`, `test_voice_language.py`, `test_voice_operating_system.py`, `test_worker_connect_module.py`):
+- **Result:** **`191 passed, 0 failed`** in **`40.97s`**.
 
-### C. 100-Farmer / 1,000-Message Benchmark (`TestPhase1Benchmark100Farmers1000Messages`)
-- Executed in `tests/test_whatsapp_phase1_failure_injection_and_benchmark.py`: **`21 passed` (`20` FI + `1` benchmark)**
-- Metrics: `p50=44.23ms`, `p95=79.58ms`, `p99=97.02ms`, `max=154.52ms`, `convs=100`, `inbound=1000`, `proc_done=1000`, `out_sent=1000/1000`. *(Note: run immediately prior to the 1-line `client.py:482` `send_template_message` variable fix; `send_text_message` benchmark code was unchanged.)*
+### C. Pre-Existing `origin/main` Failing & DB-Order-Dependent Backend Suites (`6` test modules)
+Command: `pytest -q tests/test_admin.py tests/test_auth.py tests/test_farmer_feedback.py tests/test_mandi_marketplace_suite.py tests/test_marketplace_pipeline.py tests/test_real_seller_and_price_comparison.py`
+- **Result:** **`39 passed, 11 failed`** in **`30.61s`** (identical `11` failures verified in isolated `git worktree` at `backup/remote-main-1c7e2fb`; note `test_real_seller_and_price_comparison.py` passes `7/7` after `test_marketplace_pipeline.py` seeds DB, but fails `6/7` if run without prior DB seeding). Full root-cause table in [23_SHARED_REGRESSION_CLOSURE.md](file:///C:/Users/hellb/Kisaanbuddy/docs/whatsapp-v2/phase1/23_SHARED_REGRESSION_CLOSURE.md).
 
-### D. Alembic Migrations (`001` -> `012` -> `011` -> `012`)
-- Verified cleanly on empty SQLite DB (`001_extend_models` -> ... -> `012_whatsapp_v2_phase1_durable_messaging (head)`), downgrade to `011_mandi_preferences`, re-upgrade to `012` (`head`), and `create_all()` pre-seeded DBs with existing `users` rows preserved (`test_alembic_upgrade_head_on_empty_and_create_all_dbs` & `test_t1_086` / `test_t1_087`).
+### D. Crop Doctor PyTorch Vision Suites (`3` test modules with `torch 2.15.0+cpu`)
+Command: `pytest -q tests/test_disease_classifier.py tests/test_field_pilot.py tests/test_safety_audit.py`
+- **Result:** **`11 passed, 8 failed`** in **`13.17s`** (`test_field_pilot.py` `8/8 PASS`; `8` failures strictly caused by absent external `.pth` binary weights in `ml/`, where inference honestly returns `model_unavailable` / HTTP `503`).
+
+### E. Frontend Next.js & SEO Checks (`Node v20.18.1` + `Python`)
+- `npm run build` (`next build`, Next.js `14.2.3`): **PASS** (`50/50` static pages + dynamic routes)
+- `npx tsc --noEmit`: **PASS** (exit `0`)
+- `npm run lint`: **PASS** (exit `0`, warnings only)
+- `python scripts/test_seo_source_invariants.py`: **PASS** (`24` public routes, `14` noindex routes)
+- `node scripts/test-digital-mandi.cjs`: **PASS** (`14/14`)
+- `node scripts/test-mobile-ui.cjs`: **PASS** (`20/20`)
+- `node scripts/test-voice.cjs`: **FAIL (`95 passed, 11 failed`)** — `11` pre-existing stale `/weather` voice tests from `origin/main` `b0c7c92`
+- `node scripts/verify-mobile-ui.mjs`: **NOT EXECUTED** (Playwright harness requires live `http://localhost:3000`)
 
 ---
 
-## 2. Non-WhatsApp Baseline & Blocked Suites
+## 2. Blocked Live Environment Gates
 
-- **Shared Website Non-`torch` Backend Tests** (run after Workstream 1A reconciliation merge): `231 passed, 11 failed` (11 pre-existing `origin/main` failures in `test_admin.py`, `test_auth.py`, `test_farmer_feedback.py`, `test_mandi_marketplace_suite.py`, `test_marketplace_pipeline.py`).
-- **Blocked Locally:**
-  - `test_disease_classifier.py`, `test_field_pilot.py`, `test_safety_audit.py`: `No module named 'torch'`.
-  - Live PostgreSQL `FOR UPDATE SKIP LOCKED` concurrency suite: No PostgreSQL or Docker installed on Windows host.
-  - `frontend-next` `npx tsc --noEmit` / `npm run build`: No Node.js/`npm` installed on Windows host.
+- **Live PostgreSQL Concurrency Gate:** `4` executable tests prepared in `tests/test_whatsapp_phase1_postgresql_concurrency.py` + `.github/workflows/whatsapp-v2-phase1-ci.yml`; **`BLOCKED` locally** (no PostgreSQL/Docker host).

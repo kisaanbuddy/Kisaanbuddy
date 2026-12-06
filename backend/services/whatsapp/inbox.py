@@ -21,9 +21,12 @@ def claim_job(db):
         WhatsAppInboxJob.status == 'processing', WhatsAppInboxJob.lease_until < now,
     ).update({'status': 'needs_review', 'error_code': 'lease_expired', 'updated_at': now})
     db.commit()
+    from db.models import WhatsAppInboundEvent
+
     older = aliased(WhatsAppInboxJob)
     candidates = db.query(WhatsAppInboxJob).filter(
         WhatsAppInboxJob.status == 'pending',
+        ~WhatsAppInboxJob.message_id.in_(db.query(WhatsAppInboundEvent.external_message_id)),
         ~db.query(older.id).filter(
             older.phone_number == WhatsAppInboxJob.phone_number,
             older.id < WhatsAppInboxJob.id,

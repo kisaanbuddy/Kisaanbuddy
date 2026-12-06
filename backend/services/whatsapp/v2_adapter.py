@@ -1,4 +1,4 @@
-"""Chatbot compatibility adapter isolating conversational logic from transport and commits."""
+"""Chatbot compatibility adapter isolating conversational logic from transport and DB locks."""
 from __future__ import annotations
 
 import contextvars
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 @dataclass
 class TurnCollectionContext:
-    """In-memory collector populated during collected turn evaluation."""
+    """In-memory collector populated during lock-free turn evaluation."""
 
     inbound_event_id: int
     phone_number: str
@@ -42,22 +42,61 @@ def get_active_turn_collector() -> Optional[TurnCollectionContext]:
     return _V2_TURN_COLLECTOR.get()
 
 
-class _TurnSandboxSessionProxy:
-    """Forwards DB reads cleanly while keeping commits confined to flush() inside a savepoint."""
+class _VirtualWhatsAppUserQuery:
+    """Zero-lock in-memory query stub returning the canonical snapshot as WhatsAppUser."""
 
-    def __init__(self, real_db: Session, collector: TurnCollectionContext) -> None:
+    def __init__(self, virtual_user: Any) -> None:
+        self._user = virtual_user
+
+    def filter(self, *args: Any, **kwargs: Any) -> "_VirtualWhatsAppUserQuery":
+        return self
+
+    def filter_by(self, **kwargs: Any) -> "_VirtualWhatsAppUserQuery":
+        return self
+
+    def order_by(self, *args: Any, **kwargs: Any) -> "_VirtualWhatsAppUserQuery":
+        return self
+
+    def first(self) -> Any:
+        return self._user
+
+    def one_or_none(self) -> Any:
+        return self._user
+
+    def all(self) -> List[Any]:
+        return [self._user] if self._user is not None else []
+
+
+class _ReadOnlyTurnSessionProxy:
+    """Enforces read-only DB access without savepoint write locks during long AI/Meta awaits.
+
+    - Reads reference/domain tables without creating SQLite/PostgreSQL write locks.
+    - Returns an in-memory virtual WhatsAppUser snapshot for ``query(WhatsAppUser)``.
+    - Buffers any added side-effect ORM objects into declarative ``business_actions`` instead
+      of writing to the DB before ``complete_turn_atomically()``.
+    - Turns ``commit()`` / ``flush()`` / ``rollback()`` into safe snapshot release (never commits).
+    """
+
+    def __init__(self, real_db: Session, collector: TurnCollectionContext, virtual_user: Any) -> None:
         self._db = real_db
         self._collector = collector
+        self._virtual_user = virtual_user
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._db, name)
 
-    def add(self, instance: Any, _warn: bool = True) -> None:
-        # Capture Notifications declaratively so account-link OTP alerts survive savepoint rollback.
-        from db.models import Notification
+    def query(self, *entities: Any, **kwargs: Any) -> Any:
+        from db.models import WhatsAppUser
 
+        if len(entities) == 1 and entities[0] is WhatsAppUser:
+            return _VirtualWhatsAppUserQuery(self._virtual_user)
+        return self._db.query(*entities, **kwargs)
+
+    def add(self, instance: Any, _warn: bool = True) -> None:
+        from db.models import DiseaseDetection, Notification, WhatsAppFeedback, WhatsAppUnansweredQuestion
+
+        idx = len(self._collector.business_actions)
         if isinstance(instance, Notification):
-            idx = len(self._collector.business_actions)
             self._collector.business_actions.append(
                 {
                     "type": "create_notification",
@@ -69,14 +108,66 @@ class _TurnSandboxSessionProxy:
                 }
             )
             return
-        self._db.add(instance)
+        if isinstance(instance, DiseaseDetection):
+            self._collector.business_actions.append(
+                {
+                    "type": "create_disease_detection",
+                    "idempotency_key": f"diag_{self._collector.inbound_event_id}_{idx}",
+                    "user_id": instance.user_id,
+                    "image_url": instance.image_url,
+                    "detected_disease": instance.detected_disease,
+                    "crop_name": instance.crop_name,
+                    "confidence": instance.confidence,
+                    "remedy_suggested": instance.remedy_suggested,
+                }
+            )
+            return
+        if isinstance(instance, WhatsAppUnansweredQuestion):
+            self._collector.business_actions.append(
+                {
+                    "type": "log_unanswered_question",
+                    "idempotency_key": f"unans_{self._collector.inbound_event_id}_{idx}",
+                    "language": instance.language,
+                    "question_text": instance.question_text,
+                    "reason": instance.reason,
+                }
+            )
+            return
+        if isinstance(instance, WhatsAppFeedback):
+            self._collector.business_actions.append(
+                {
+                    "type": "create_feedback",
+                    "idempotency_key": f"fb_{self._collector.inbound_event_id}_{idx}",
+                    "rating": instance.rating,
+                    "helpful": instance.helpful,
+                    "comment": instance.comment,
+                    "context_state": instance.context_state,
+                }
+            )
+            return
+        # Disallow raw mutations outside approved declarative actions
+
+    def delete(self, instance: Any) -> None:
+        pass
+
+    def flush(self, objects: Any = None) -> None:
+        pass
+
+    def refresh(self, instance: Any, *args: Any, **kwargs: Any) -> None:
+        pass
 
     def commit(self) -> None:
-        self._db.flush()
+        # Release any read transaction snapshot cleanly without holding DB locks
+        try:
+            self._db.rollback()
+        except Exception:
+            pass
 
     def rollback(self) -> None:
-        # Keep outer savepoint intact unless inner code raises
-        pass
+        try:
+            self._db.rollback()
+        except Exception:
+            pass
 
 
 async def process_conversation_turn(
@@ -85,35 +176,10 @@ async def process_conversation_turn(
     *,
     db: Optional[Session] = None,
 ) -> Dict[str, Any]:
-    """Compatibility contract: evaluate one inbound turn without direct network sends or early commits.
-
-    Parameters
-    ----------
-    event:
-        Normalized / raw inbound event dict containing at minimum ``msg`` (or WhatsApp
-        message fields), ``phone_number``, ``phone_number_id``, and optional ``contact_name`` / ``inbound_event_id``.
-    conversation_context:
-        Canonical conversation snapshot (``state``, ``context``, ``language``, ``opted_in``,
-        ``session_expires_at``, ``user_id``).
-    db:
-        Active SQLAlchemy session. When supplied, evaluation runs inside an isolated savepoint
-        that rolls back after collecting outputs so ``complete_turn_atomically`` owns the single commit.
-
-    Returns
-    -------
-    dict with keys:
-      - ``logical_responses``: ordered list of outbound message specs (text / interactive_list)
-      - ``new_state``: target state string
-      - ``context_json``: serialized JSON context string
-      - ``language``: updated language code
-      - ``opted_in_update``: Optional[bool]
-      - ``consent_source``: Optional[str]
-      - ``linked_user_id``: Optional[int]
-      - ``business_actions``: declarative idempotent actions
-    """
+    """Compatibility contract: evaluate one inbound turn with zero DB write locks or inline HTTP sends."""
     from db.models import WhatsAppUser
-    from services.whatsapp.service import whatsapp_service
     from services.whatsapp.security import normalize_phone_number
+    from services.whatsapp.service import whatsapp_service
 
     msg = event.get("msg") or event
     raw_phone = event.get("phone_number") or msg.get("from") or conversation_context.get("normalized_phone") or ""
@@ -164,35 +230,28 @@ async def process_conversation_turn(
         with SessionLocal() as own_db:
             return await process_conversation_turn(event, conversation_context, db=own_db)
 
-    savepoint = db.begin_nested()
+    # Ensure no read/write transaction is open before evaluating turn & external calls
+    try:
+        db.rollback()
+    except Exception:
+        pass
+
+    virtual_user = WhatsAppUser(
+        phone_number=phone_number,
+        user_id=conversation_context.get("user_id"),
+        name=contact_name,
+        language=initial_language,
+        current_state=initial_state,
+        opted_in=initial_opted_in,
+        context_data_json=json.dumps(initial_context, ensure_ascii=False),
+        last_active_at=datetime.utcnow() - timedelta(hours=48) if is_expired else datetime.utcnow(),
+        created_at=datetime.utcnow(),
+        updated_at=datetime.utcnow(),
+    )
+
     token = _V2_TURN_COLLECTOR.set(collector)
     try:
-        proxy_db = _TurnSandboxSessionProxy(db, collector)
-        # Ensure proxy session sees canonical state/language inside WhatsAppUser during turn evaluation
-        wa_user = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == phone_number).first()
-        if not wa_user:
-            wa_user = WhatsAppUser(
-                phone_number=phone_number,
-                user_id=conversation_context.get("user_id"),
-                name=contact_name,
-                language=initial_language,
-                current_state=initial_state,
-                opted_in=initial_opted_in,
-                last_active_at=datetime.utcnow() - timedelta(hours=48) if is_expired else datetime.utcnow(),
-                created_at=datetime.utcnow(),
-                updated_at=datetime.utcnow(),
-            )
-            db.add(wa_user)
-            db.flush()
-        else:
-            wa_user.current_state = initial_state
-            wa_user.language = initial_language
-            wa_user.opted_in = initial_opted_in
-            wa_user.context_data_json = json.dumps(initial_context, ensure_ascii=False)
-            if conversation_context.get("user_id") is not None:
-                wa_user.user_id = conversation_context.get("user_id")
-            db.flush()
-
+        proxy_db = _ReadOnlyTurnSessionProxy(db, collector, virtual_user)
         await whatsapp_service.process_message_turn(
             msg=msg,
             phone_number=phone_number,
@@ -201,13 +260,12 @@ async def process_conversation_turn(
             sender_phone_number_id=phone_number_id if phone_number_id != "default" else None,
         )
 
-        # Read any direct field updates performed on wa_user inside sandbox
-        if wa_user.language and wa_user.language != initial_language and not collector.language:
-            collector.language = wa_user.language
-        if wa_user.user_id is not None and wa_user.user_id != collector.linked_user_id:
-            collector.linked_user_id = wa_user.user_id
-        if wa_user.current_state and wa_user.current_state != initial_state and not collector.new_state:
-            collector.new_state = wa_user.current_state
+        if virtual_user.language and virtual_user.language != initial_language and not collector.language:
+            collector.language = virtual_user.language
+        if virtual_user.user_id is not None and virtual_user.user_id != collector.linked_user_id:
+            collector.linked_user_id = virtual_user.user_id
+        if virtual_user.current_state and virtual_user.current_state != initial_state and not collector.new_state:
+            collector.new_state = virtual_user.current_state
 
         merged_ctx = dict(initial_context)
         merged_ctx.update(collector.context_updates)
@@ -232,6 +290,6 @@ async def process_conversation_turn(
     finally:
         _V2_TURN_COLLECTOR.reset(token)
         try:
-            savepoint.rollback()
+            db.rollback()
         except Exception:
             pass

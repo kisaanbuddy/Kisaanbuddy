@@ -597,6 +597,54 @@ def claim_next_processing_job(
     return None
 
 
+def renew_processing_lease(
+    db: Session,
+    *,
+    job_id: int,
+    lease_token: str,
+    fencing_token: int,
+    extend_seconds: int = 120,
+) -> bool:
+    """Extend an active processing job lease only if fencing_token and lease_token match."""
+    now = datetime.utcnow()
+    updated = (
+        db.query(WhatsAppProcessingJob)
+        .filter(
+            WhatsAppProcessingJob.id == job_id,
+            WhatsAppProcessingJob.status == "LEASED",
+            WhatsAppProcessingJob.lease_token == lease_token,
+            WhatsAppProcessingJob.fencing_token == fencing_token,
+        )
+        .update({"lease_expires_at": now + timedelta(seconds=extend_seconds), "updated_at": now})
+    )
+    db.commit()
+    return bool(updated)
+
+
+def renew_outbound_lease(
+    db: Session,
+    *,
+    job_id: int,
+    lease_token: str,
+    fencing_token: int,
+    extend_seconds: int = 90,
+) -> bool:
+    """Extend an active outbound job lease only if fencing_token and lease_token match."""
+    now = datetime.utcnow()
+    updated = (
+        db.query(WhatsAppOutboundJob)
+        .filter(
+            WhatsAppOutboundJob.id == job_id,
+            WhatsAppOutboundJob.status == "LEASED",
+            WhatsAppOutboundJob.lease_token == lease_token,
+            WhatsAppOutboundJob.fencing_token == fencing_token,
+        )
+        .update({"lease_expires_at": now + timedelta(seconds=extend_seconds), "updated_at": now})
+    )
+    db.commit()
+    return bool(updated)
+
+
 def _split_logical_response(resp: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Split oversized text responses (>3500 chars) into deterministic ordered parts."""
     kind = resp.get("payload_type", "text")
@@ -699,6 +747,46 @@ def complete_turn_atomically(
                 )
             )
             result_payload["user_id"] = int(act["user_id"])
+        elif act.get("type") == "create_disease_detection":
+            from db.models import DiseaseDetection
+
+            det = DiseaseDetection(
+                user_id=act.get("user_id") or conv.user_id,
+                image_url=str(act.get("image_url") or ""),
+                detected_disease=act.get("detected_disease"),
+                crop_name=act.get("crop_name"),
+                confidence=act.get("confidence"),
+                remedy_suggested=act.get("remedy_suggested"),
+                detected_at=now,
+            )
+            db.add(det)
+            db.flush()
+            result_payload["detection_id"] = det.id
+        elif act.get("type") == "log_unanswered_question":
+            from db.models import WhatsAppUnansweredQuestion
+
+            db.add(
+                WhatsAppUnansweredQuestion(
+                    phone_number=conv.normalized_phone,
+                    language=str(act.get("language") or conv.language or "en"),
+                    question_text=str(act.get("question_text") or "")[:1000],
+                    reason=str(act.get("reason") or "no_verified_source"),
+                    created_at=now,
+                )
+            )
+        elif act.get("type") == "create_feedback":
+            from db.models import WhatsAppFeedback
+
+            db.add(
+                WhatsAppFeedback(
+                    phone_number=conv.normalized_phone,
+                    rating=act.get("rating"),
+                    helpful=act.get("helpful"),
+                    comment=act.get("comment"),
+                    context_state=act.get("context_state"),
+                    created_at=now,
+                )
+            )
         db.add(
             WhatsAppIdempotentAction(
                 action_key=action_key,
