@@ -54,6 +54,7 @@ jobs:
             tests/test_whatsapp_phase1_postgresql_concurrency.py \
             tests/test_whatsapp_phase1_workstream1b.py \
             tests/test_whatsapp_phase1_invariants_closure.py \
+            tests/test_whatsapp_phase1_coverage_hardening.py \
             tests/test_whatsapp_phase1_v2_matrix.py \
             tests/test_whatsapp_phase1_failure_injection_and_benchmark.py \
             tests/test_whatsapp_unit.py \
@@ -65,6 +66,15 @@ jobs:
             tests/test_whatsapp_enterprise.py \
             tests/test_whatsapp_reality_first.py \
             tests/test_migration_006.py
+      - name: Run Shared Auth, Contextual Weather and Regression Suites
+        working-directory: backend
+        run: |
+          pytest -q \
+            tests/test_admin.py \
+            tests/test_auth.py \
+            tests/test_farmer_feedback.py \
+            tests/test_contextual_weather.py \
+            tests/test_founder_admin_security.py
 
   frontend-build-and-seo:
     runs-on: ubuntu-latest
@@ -84,5 +94,7 @@ jobs:
           npx tsc --noEmit
           npm run lint
           node scripts/test-digital-mandi.cjs
+          node scripts/test-mobile-ui.cjs
+          node scripts/test-voice.cjs
       - name: Verify SEO Source Invariants
         run: python scripts/test_seo_source_invariants.py

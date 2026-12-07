@@ -1,7 +1,9 @@
+import hashlib
+import io
 import os
 import sys
 import unittest
-import io
+from datetime import datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -34,7 +36,7 @@ class FarmerFeedbackTests(unittest.TestCase):
         Base.metadata.create_all(bind=engine)
         if limiter:
             limiter.enabled = False
-        cls.client = TestClient(app, base_url="https://testserver")
+        cls.client = TestClient(app, base_url="https://www.kisaanbuddy.com")
 
     @classmethod
     def tearDownClass(cls):
@@ -78,7 +80,25 @@ class FarmerFeedbackTests(unittest.TestCase):
         app.dependency_overrides.clear()
 
     def _login_as(self, email: str, role: str = "Admin"):
-        token = create_access_token({"sub": "1" if role == "Admin" else "2", "role": role})
+        db = TestingSessionLocal()
+        try:
+            user = db.query(User).filter(User.email == email).first()
+            uid = user.id if user else (1 if role == "Admin" else 2)
+            raw_sid = f"fb_sid_{uid}_{datetime.utcnow().timestamp()}"
+            hashed_sid = hashlib.sha256(raw_sid.encode()).hexdigest()
+            db.add(
+                UserSession(
+                    user_id=uid,
+                    session_token=hashed_sid,
+                    expires_at=datetime.utcnow() + timedelta(days=1),
+                    is_revoked=False,
+                    phone_number=user.phone_number if user else None,
+                )
+            )
+            db.commit()
+        finally:
+            db.close()
+        token = create_access_token({"sub": str(uid), "role": role, "sid": hashed_sid})
         self.client.cookies.set("krishiai_session", token)
 
     def test_anonymous_guided_option_submission(self):
@@ -248,6 +268,7 @@ class FarmerFeedbackTests(unittest.TestCase):
         # 5. Update status, staff notes, and set public showcase
         res_patch = self.client.patch(
             f"/api/feedback/admin/{fb_id}",
+            headers={"Origin": "https://www.kisaanbuddy.com"},
             json={
                 "status": "planned",
                 "priority": "high",
@@ -279,7 +300,10 @@ class FarmerFeedbackTests(unittest.TestCase):
 
         # 7. Admin deletion
         self._login_as("admin@kisaanbuddy.com", role="Admin")
-        res_del = self.client.delete(f"/api/feedback/admin/{fb_id}")
+        res_del = self.client.delete(
+            f"/api/feedback/admin/{fb_id}",
+            headers={"Origin": "https://www.kisaanbuddy.com"},
+        )
         self.assertEqual(res_del.status_code, 204)
 
         # Detail should now 404

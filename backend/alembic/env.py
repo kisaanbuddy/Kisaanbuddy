@@ -3,6 +3,7 @@ import os
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
+from sqlalchemy import text
 
 from alembic import context
 
@@ -54,6 +55,21 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        # Ensure PostgreSQL alembic_version supports revision IDs > 32 chars
+        # (e.g. '008_add_whatsapp_conversation_intelligence', '012_whatsapp_v2_phase1_durable_messaging').
+        if connection.dialect.name == "postgresql":
+            connection.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS alembic_version ("
+                    "version_num VARCHAR(128) NOT NULL, "
+                    "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))"
+                )
+            )
+            connection.execute(
+                text("ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(128)")
+            )
+            connection.commit()
+
         context.configure(
             connection=connection, target_metadata=target_metadata
         )

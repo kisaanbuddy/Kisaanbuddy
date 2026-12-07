@@ -26,7 +26,7 @@ function load(file, dependencies = {}, globals = {}) {
 }
 const commands = load("src/lib/voice/commands.ts");
 for (const [spoken, type, value] of [
-  ["मुझे मौसम बताओ।", "navigate", "/weather"],
+  ["मुझे मौसम बताओ।", "navigate", "/chatbot"],
   ["Open dashboard", "navigate", "/dashboard"],
   ["डार्क मोड चालू करो।", "theme", "dark"],
   ["light mode", "theme", "light"],
@@ -276,8 +276,8 @@ test("Hidden tab cancels active microphone", async () => {
 });
 
 for (const [spoken, route] of [
-  ['mosam kholo', '/weather'], ['weather kholo', '/weather'],
-  ['बारिश वाला पेज दिखाओ', '/weather'], ['open wether', '/weather'],
+  ['mosam kholo', '/chatbot'], ['weather kholo', '/chatbot'],
+  ['बारिश वाला पेज दिखाओ', '/chatbot'], ['open wether', '/chatbot'],
   ['schems kholo', '/schemes'], ['sarkari madad dikhao', '/schemes'],
   ['yojna dikhao', '/schemes'], ['majdoor chahiye', '/worker-connect'],
   ['mitti ki janch', '/soil-health'], ['open markeplace', '/marketplace'],
@@ -292,7 +292,7 @@ for (const spoken of ['do not open weather', 'mausam mat kholo', 'मंडी �
 }
 const local = load('src/lib/voice/LocalVoiceInterpreter.ts', { './commands': commands });
 test('API interpreter shares flexible navigation', () => {
-  assert.equal(local.interpretLocally('open wether', {}).action.payload.path, '/weather');
+  assert.equal(local.interpretLocally('open wether', {}).action.payload.path, '/chatbot');
   assert.equal(local.interpretLocally('बारिश कब होगी?', {}), null);
   assert.equal(local.interpretLocally('open weather and mandi', {}), null);
 });
@@ -314,8 +314,8 @@ for (const [spoken, route] of [
   ['खेती सीखना है', '/crops'], ['cultivation guide', '/crops'],
   ['मदद केंद्र', '/madad'], ['help centre', '/madad'],
   ['किसानबडी के बारे में', '/about'], ['about kisaanbuddy', '/about'],
-  ['open waether', '/weather'], ['open prof ile', undefined],
-  ['dashbaord kholiye', '/dashboard'], ['मौसम वाला पेज', '/weather'],
+  ['open waether', '/chatbot'], ['open prof ile', undefined],
+  ['dashbaord kholiye', '/dashboard'], ['मौसम वाला पेज', '/chatbot'],
 ]) test('Expanded phrase: ' + spoken, () => {
   assert.equal(commands.parseCommand(spoken)?.value, route);
   if (route) assert.equal(local.interpretLocally(spoken, {}).action.payload.path, route);

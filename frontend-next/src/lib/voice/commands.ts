@@ -59,7 +59,7 @@ const routeAliases: Record<string, string[]> = {
   "/contact": ["team se baat", "customer support", "contact team", "टीम से बात", "सहायता टीम", "contact", "support", "sampark", "संपर्क"],
   "/madad": ["help center", "help centre", "istemal ki madad", "ऐप कैसे चलाएं", "ऐप कैसे चलाएँ", "मदद केंद्र", "help page", "madad", "मदद"],
   "/about": ["kisaanbuddy ke bare mein", "about kisaanbuddy", "किसानबडी के बारे में", "about us", "hamare bare", "हमारे बारे"],
-  "/chatbot": ["krishi salahkar", "kisan salahkar", "farming advice", "ask advisor", "कृषि विशेषज्ञ", "किसान सलाहकार", "सलाह लेनी है", "advisor", "agriculture advisor", "salah", "salha", "krishi salah", "सलाह", "सलाहकार"],
+  "/chatbot": ["weather", "mausam", "mosam", "barish", "मौसम", "बारिश", "मौसम वाला पेज", "बारिश वाला पेज", "krishi salahkar", "kisan salahkar", "farming advice", "ask advisor", "कृषि विशेषज्ञ", "किसान सलाहकार", "सलाह लेनी है", "advisor", "agriculture advisor", "salah", "salha", "krishi salah", "सलाह", "सलाहकार"],
 };
 function normalize(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(new RegExp("[\\p{P}\\p{S}]", "gu"), " ").replace(/\s+/g, " ").trim();

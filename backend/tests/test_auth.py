@@ -39,7 +39,7 @@ class TestAuthSystem(unittest.TestCase):
         from core.config import settings
         cls._orig_jwt = settings.JWT_SECRET
         settings.JWT_SECRET = "test_jwt_secret_key_for_testing_12345"
-        cls.client = TestClient(app, base_url="https://testserver")
+        cls.client = TestClient(app, base_url="https://www.kisaanbuddy.com")
 
     @classmethod
     def tearDownClass(cls):
@@ -153,7 +153,7 @@ class TestAuthSystem(unittest.TestCase):
         self.assertEqual(me_response.json()["email"], "profile@example.com")
 
     def test_logout_success(self):
-        response = self.client.post("/api/auth/logout")
+        response = self.client.post("/api/auth/logout", headers={"Origin": "https://www.kisaanbuddy.com"})
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["ok"])
         

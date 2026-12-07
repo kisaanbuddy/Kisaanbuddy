@@ -34,7 +34,7 @@ class AdminAuthorizationTests(unittest.TestCase):
         Base.metadata.create_all(bind=engine)
         if limiter:
             limiter.enabled = False
-        cls.client = TestClient(app, base_url="https://testserver")
+        cls.client = TestClient(app, base_url="https://www.kisaanbuddy.com")
 
     @classmethod
     def tearDownClass(cls):
@@ -70,12 +70,23 @@ class AdminAuthorizationTests(unittest.TestCase):
     def test_normal_user_is_rejected_from_every_admin_api(self):
         self.login("farmer@example.com")
         self.assertEqual(self.client.get("/api/admin/overview").status_code, 403)
-        self.assertEqual(self.client.put("/api/admin/content/en/hero.title", json={"value": "Not allowed"}).status_code, 403)
+        self.assertEqual(
+            self.client.put(
+                "/api/admin/content/en/hero.title",
+                json={"value": "Not allowed"},
+                headers={"Origin": "https://www.kisaanbuddy.com"},
+            ).status_code,
+            403,
+        )
 
     def test_owner_can_manage_published_english_content(self):
         self.login("owner@example.com")
         self.assertEqual(self.client.get("/api/admin/overview").status_code, 200)
-        response = self.client.put("/api/admin/content/en/hero.title", json={"value": "Owner-managed English title", "is_published": True})
+        response = self.client.put(
+            "/api/admin/content/en/hero.title",
+            json={"value": "Owner-managed English title", "is_published": True},
+            headers={"Origin": "https://www.kisaanbuddy.com"},
+        )
         self.assertEqual(response.status_code, 200)
         public_response = self.client.get("/api/content/en")
         self.assertEqual(public_response.status_code, 200)
@@ -83,7 +94,11 @@ class AdminAuthorizationTests(unittest.TestCase):
 
     def test_owner_can_manage_published_hindi_content(self):
         self.login("owner@example.com")
-        response = self.client.put("/api/admin/content/hi/hero.title", json={"value": "मालिक द्वारा अपडेट किया गया शीर्षक", "is_published": True})
+        response = self.client.put(
+            "/api/admin/content/hi/hero.title",
+            json={"value": "मालिक द्वारा अपडेट किया गया शीर्षक", "is_published": True},
+            headers={"Origin": "https://www.kisaanbuddy.com"},
+        )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get("/api/content/hi").json()["hero.title"], "मालिक द्वारा अपडेट किया गया शीर्षक")
 
