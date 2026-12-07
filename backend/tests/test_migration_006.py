@@ -26,39 +26,41 @@ class TestAlembicMigration006(unittest.TestCase):
         self.db_path = os.path.join(self.temp_dir, "test_migration_copy.db").replace("\\", "/")
         self.db_url = f"sqlite:///{self.db_path}"
 
-        # Copy original krishiai.db
-        prod_db = os.path.join(_repo_root, "krishiai.db")
-        if os.path.exists(prod_db):
-            shutil.copy2(prod_db, self.db_path)
-
-        # Prepare authentic pre-006 schema on copy if original was already
-        # initialized with post-006 columns by SQLAlchemy create_all()
-        conn = sqlite3.connect(self.db_path)
-        cur = conn.cursor()
-        cur.execute("PRAGMA table_info(advisory_cases)")
-        current_cols = [r[1] for r in cur.fetchall()]
-        m006_cols = {
-            "model_version", "artifact_hash", "image_quality_json", "review_outcome",
-            "expert_crop", "expert_disease", "expert_is_healthy", "reviewed_by_id",
-            "reviewer_name", "reviewed_at", "consent_for_research", "session_id",
-            "dhash", "image_storage_path"
-        }
-        pre006_cols = [c for c in current_cols if c not in m006_cols]
-        if len(pre006_cols) < len(current_cols):
-            cols_sql = ", ".join([f"[{c}]" for c in pre006_cols])
-            cur.execute(f"CREATE TABLE advisory_cases_old AS SELECT {cols_sql} FROM advisory_cases")
-            cur.execute("DROP TABLE advisory_cases")
-            cur.execute("ALTER TABLE advisory_cases_old RENAME TO advisory_cases")
-            conn.commit()
-        conn.close()
-
         alembic_ini_path = os.path.join(BACKEND_DIR, "alembic.ini")
         self.alembic_cfg = Config(alembic_ini_path)
         self.alembic_cfg.set_main_option("sqlalchemy.url", self.db_url)
         self.alembic_cfg.set_main_option("script_location", os.path.join(BACKEND_DIR, "alembic"))
 
-        # Explicitly stamp as 005_add_farmer_feedback
-        command.stamp(self.alembic_cfg, "005_add_farmer_feedback")
+        # Copy original krishiai.db if present; on clean CI checkouts migrate fresh DB to 005
+        prod_db = os.path.join(_repo_root, "krishiai.db")
+        if os.path.exists(prod_db):
+            shutil.copy2(prod_db, self.db_path)
+
+            # Prepare authentic pre-006 schema on copy if original was already
+            # initialized with post-006 columns by SQLAlchemy create_all()
+            conn = sqlite3.connect(self.db_path)
+            cur = conn.cursor()
+            cur.execute("PRAGMA table_info(advisory_cases)")
+            current_cols = [r[1] for r in cur.fetchall()]
+            m006_cols = {
+                "model_version", "artifact_hash", "image_quality_json", "review_outcome",
+                "expert_crop", "expert_disease", "expert_is_healthy", "reviewed_by_id",
+                "reviewer_name", "reviewed_at", "consent_for_research", "session_id",
+                "dhash", "image_storage_path"
+            }
+            pre006_cols = [c for c in current_cols if c not in m006_cols]
+            if len(pre006_cols) < len(current_cols):
+                cols_sql = ", ".join([f"[{c}]" for c in pre006_cols])
+                cur.execute(f"CREATE TABLE advisory_cases_old AS SELECT {cols_sql} FROM advisory_cases")
+                cur.execute("DROP TABLE advisory_cases")
+                cur.execute("ALTER TABLE advisory_cases_old RENAME TO advisory_cases")
+                conn.commit()
+            conn.close()
+
+            # Explicitly stamp as 005_add_farmer_feedback
+            command.stamp(self.alembic_cfg, "005_add_farmer_feedback")
+        else:
+            command.upgrade(self.alembic_cfg, "005_add_farmer_feedback")
 
     def tearDown(self):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
