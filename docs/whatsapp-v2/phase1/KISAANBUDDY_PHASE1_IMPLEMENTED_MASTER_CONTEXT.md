@@ -1,42 +1,33 @@
 # KisaanBuddy WhatsApp V2 — Phase 1 Implemented Master Context
 
-> **Authoritative State as of:** `2026-12-06`  
+> **Authoritative State as of:** `2026-12-07`  
 > **Git Branch:** `whatsapp-v2/phase1-integration`  
-> **Preserved Anchors:** `backup/local-main-5fceaaf` (`5fceaaf`), `backup/remote-main-1c7e2fb` (`1c7e2fb`)  
+> **Verified Code Commit:** `acc9510` | **Passing GitHub Actions CI:** [47881150312](https://github.com/kisaanbuddy/Kisaanbuddy/actions/runs/47881150312)  
+> **Preserved Anchors:** `main` (`5fceaaf`), `backup/local-main-5fceaaf` (`5fceaaf`), `backup/remote-main-1c7e2fb` (`1c7e2fb`)  
 > **Latest Alembic Revision:** `012_whatsapp_v2_phase1_durable_messaging` (`down_revision = "011_mandi_preferences"`)
 
 ---
 
 ## 1. Repository & Product Baseline
 
-1. **Product Policy (`AGENTS.md` / `GEMINI.md`):** Strict **Reality First** across backend, WhatsApp, and frontend — zero fabricated crop disease diagnoses, market prices, seller listings, or fake WhatsApp delivery receipts.
-2. **Frontend & Contextual Weather Reconciliation:** Standalone `/weather` route removed cleanly in favor of contextual weather (`ContextualWeatherNotice.tsx`, `WeatherRiskPanel.tsx`, `CropWeatherAdvisory.tsx`, `SprayWeatherAdvisory.tsx`, `JobWeatherAdvisory.tsx`, `test_contextual_weather.py`); `DigitalMandi`, `FarmerLanguageBanner`, and `ResponsiveWelcome` retained inside SSR metadata wrappers (`24` public routes, `14` `noindex` routes passing `scripts/test_seo_source_invariants.py`). `next build`, `tsc --noEmit`, `npm run lint`, `test-digital-mandi.cjs` (`14/14`), and `test-mobile-ui.cjs` (`20/20`) all pass under isolated Node `v20.18.1`.
+1. **Product Policy (`AGENTS.md` / `GEMINI.md`):** Strict **Reality First** across backend, WhatsApp, Crop Doctor (`model_unavailable` / `503` when `.pth` absent), Mandi (`market_data.py` fail-closed on missing key/records), and frontend.
+2. **Frontend & Contextual Weather Reconciliation:** Standalone `/weather` removed in favor of contextual weather components and `/chatbot` weather voice routing (`commands.ts` `routeAliases["/chatbot"]` fixed; `test-voice.cjs` `106/106` passing). `next build` (`50/50`), `tsc --noEmit`, `npm run lint`, `test-digital-mandi.cjs` (`14/14`), `test-mobile-ui.cjs` (`20/20`), and `scripts/test_seo_source_invariants.py` (`24` public / `14` `noindex`) all pass locally and in CI.
 
 ---
 
-## 2. Architecture Summary (What Is Implemented Now)
+## 2. Architecture Summary
 
-### A. Schema (`backend/db/models.py` + Alembic `001`–`012`)
-- `001`–`006` repaired for idempotent upgrades from both empty DBs and `create_all()` DBs.
-- `012_whatsapp_v2_phase1_durable_messaging` creates `whatsapp_conversations`, `whatsapp_inbound_events`, `whatsapp_processing_jobs`, `whatsapp_outbound_jobs`, `whatsapp_delivery_attempts`, `whatsapp_status_events`, `whatsapp_worker_heartbeats`, `whatsapp_observability_counters`, and `whatsapp_idempotent_actions`, while preserving synchronized legacy tables (`whatsapp_users`, `whatsapp_messages`, `whatsapp_inbox_jobs`, `whatsapp_support_tickets`).
-
-### B. Runtime Pipeline (`backend/api/whatsapp.py`, `backend/services/whatsapp/*`, `backend/worker.py`)
-1. **Webhook Ingress (`GET`/`POST /api/whatsapp/webhook`):**
-   - Exempt from `SlowAPIMiddleware` (`@exempt_rate_limit`), enforces `1 MB` payload cap (`413`), HMAC-SHA256 verification (`403`), and atomic ingestion (`persist_inbound_webhook_batch`) before `200`; returns `503` on DB failure without poisoning dedup cache (`write_cache=False`).
-2. **Savepoint-Free Read-Only Adapter (`backend/services/whatsapp/v2_adapter.py`):**
-   - `process_conversation_turn(event, conversation_context, db=db)` wraps DB access in `_ReadOnlyTurnSessionProxy` + `_VirtualWhatsAppUserQuery` (holding zero DB write locks during slow external AI/STT/HTTP awaits) and buffers side-effects into declarative `logical_responses` + `business_actions`.
-3. **Independent Workers & Dual-Queue Safety (`v2_repository.py`, `v2_workers.py`, `inbox.py`, `worker.py`):**
-   - `claim_next_processing_job` / `claim_next_outbound_job` enforce per-conversation `last_completed_seq` ordering, `FOR UPDATE SKIP LOCKED` on PostgreSQL, fenced `renew_*_lease()`, and atomic execution in `complete_turn_atomically(...)`. Legacy `inbox.claim_job` explicitly excludes V2-managed events.
-   - `delivery_worker` validates consent, `erasure_generation`, and 24h window/template rules before dispatch via `whatsapp_client` and handles `DELIVERY_UNKNOWN` safely.
-4. **Security & Privacy:**
-   - All admin WhatsApp and Mandi alert trigger routes enforce `Depends(require_admin)`; `POST /api/whatsapp/privacy/request-erasure` enforces owner role check, increments `erasure_generation`, cancels in-flight jobs, scrubs PII payloads, and masks phone logs (`mask_phone_number`). Hardcoded `TWOFACTOR_API_KEY` purged from repository; production startup fails closed if `WHATSAPP_MOCK_MODE=true`.
+1. **Schema & Migrations (`backend/db/models.py`, `backend/alembic/env.py`, `001`–`012`):** `alembic_version.version_num` widened cleanly to `VARCHAR(128)` on PostgreSQL (`001`–`012` upgrade/downgrade verified on PostgreSQL 15 & 17 + SQLite).
+2. **Ingress, Savepoint-Free Adapter, Workers & Outbox (`api/whatsapp.py`, `services/whatsapp/*`, `worker.py`):**
+   - `@exempt_rate_limit`, `1 MB` cap, HMAC verification, atomic ingress persistence before `200`, `503` on DB failure without poisoning dedup.
+   - `_ReadOnlyTurnSessionProxy` (`v2_adapter.py`) ensures `0` DB exclusive locks (`pg_locks` verified on PostgreSQL) during external awaits, buffering `Notification`, `DiseaseDetection`, `WhatsAppUnansweredQuestion`, and `WhatsAppFeedback` for `complete_turn_atomically(...)`.
+   - `claim_next_processing_job` / `claim_next_outbound_job` enforce `FOR UPDATE SKIP LOCKED` on PostgreSQL, strict `last_completed_seq` per-conversation ordering, fenced `renew_*_lease()`, `DELIVERY_UNKNOWN` uncertain-send quarantine, monotonic status reconciliation, pre-send consent/window checks, and `inbox.claim_job` dual-queue exclusion.
+3. **Security & Privacy:** All `16` admin/V2 endpoints enforce `Depends(require_admin)`; `POST /api/whatsapp/privacy/request-erasure` enforces owner role + `erasure_generation` fencing + PII masking; `WHATSAPP_MOCK_MODE=false` enforced in production; hardcoded `TWOFACTOR_API_KEY` purged (external rotation required before go-live).
 
 ---
 
-## 3. Verified Closure Summary & Remaining External Gates
+## 3. Verified Closure Status
 
-- **Verified Locally:** `259 passed, 0 failed, 4 skipped` across all 14 WhatsApp suites (`1,000`-msg benchmark `p50=29.31ms`, `p95=42.91ms`, `1000/1000` delivered; `pytest-cov` `74%` overall / `87%` `v2_repository` / `91%` `security`); `191 passed` on 22 clean shared website suites; `11` pre-existing `origin/main` shared website failures proved untouched via `1c7e2fb` baseline worktree; Next.js `next build` + `tsc` + `lint` + SEO pass.
-- **External / Blocked Gates:**
-  1. Live PostgreSQL `SKIP LOCKED` + `pg_locks` suite (`test_whatsapp_phase1_postgresql_concurrency.py` & `.github/workflows/whatsapp-v2-phase1-ci.yml`).
-  2. External Crop Doctor `.pth` weights (`11/19` passing under CPU `torch`; `8` fail closed with `model_unavailable` due to absent `.pth` weights in git).
-  3. 2Factor API key rotation in dashboard, live Playwright server test (`verify-mobile-ui.mjs`), and Meta Cloud API sandbox smoke verification.
+- **Backend + PostgreSQL + Coverage (`15` suites):** **`278 passed, 0 failed, 0 skipped`** locally (Docker `postgres:17-alpine`) and in GitHub Actions CI ([47881150312](https://github.com/kisaanbuddy/Kisaanbuddy/actions/runs/47881150312), `postgres:15-alpine`). Coverage: **`85%`** total, **`97%`** `security.py`, **`97%`** `v2_workers.py`, **`97%`** `inbox.py`, **`96%`/`97%`** `v2_repository.py`, **`98%`** `api/whatsapp.py`. Benchmark: `p50=20.24ms`, `p95=34.20ms <= 500ms`, `1000/1000` delivered.
+- **Clean Shared Website Suites (`25` suites):** **`213 passed, 0 failed`** (`test_admin`, `test_auth`, `test_farmer_feedback` stale auth/CSRF helpers fixed cleanly without weakening security).
+- **Pre-Existing Unrelated Expectations & External Blockers:** `6` pre-existing `origin/main` Reality-First / admin-auth Mandi expectations (`test_mandi_marketplace_suite.py`, `test_marketplace_pipeline.py`), Crop Doctor missing `.pth` assets (`11/19` CPU PyTorch), Playwright live server check, and external prod credentials/2Factor rotation.

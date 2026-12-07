@@ -1,39 +1,44 @@
 # 25 — Frontend Next.js & Crop Doctor Vision Verification
 
-> **Isolated Toolchains Used:**
-> - **Node.js:** Official `v20.18.1` (`node-v20.18.1-win-x64`) using existing `frontend-next/node_modules`
-> - **Python / Vision:** Isolated Python `3.11.9` venv with CPU PyTorch (`torch 2.15.0+cpu`, `torchvision`) + `pytest-cov`
+> **Toolchains Used:**
+> - **Frontend Local:** Node.js `v20.18.1` (`frontend-next/node_modules`) + Python `3.11.9`
+> - **Remote CI:** GitHub Actions [frontend-build-and-seo](https://github.com/kisaanbuddy/Kisaanbuddy/actions/runs/47881150312/job/146845896834) (`success`)
+> - **Vision Local:** Python `3.11.9` venv with CPU PyTorch (`torch 2.15.0+cpu`, `torchvision`)
 
 ---
 
-## 1. Next.js Frontend Verification (`frontend-next/`)
+## 1. Next.js Frontend Verification (`frontend-next/`, Commit `acc9510`)
 
-| Check | Command | Result | Details |
+| Check | Command | Local Result | Remote CI Result |
 |---|---|---|---|
-| **Production Build** | `npm run build` (`next build`, Next.js `14.2.3`) | **PASS** | Compiled cleanly; `50/50` static pages generated + dynamic SSR routes built; ESLint warnings only, zero fatal errors. *(Also refreshed `.next/types` cleanly after `/weather` route removal.)* |
-| **TypeScript Typecheck** | `npx tsc --noEmit` | **PASS** | Exit code `0`, zero type errors. |
-| **ESLint Check** | `npm run lint` | **PASS** | Exit code `0` (warnings only, zero errors). |
-| **SEO Source Invariants** | `python scripts/test_seo_source_invariants.py` | **PASS** | `ALL SOURCE SEO INVARIANTS PASSED (24 public routes, 14 noindex routes).` |
-| **Digital Mandi Logic** | `node scripts/test-digital-mandi.cjs` | **PASS** | `14` assertions passed (`14/14`). |
-| **Mobile UI Suite** | `node scripts/test-mobile-ui.cjs` | **PASS** | `20` subtests passed (`20/20`, `hi`/`en`/`kn` routes, CSS media scoping, welcome modal rules). |
-| **Voice Command Suite** | `node scripts/test-voice.cjs` | **FAIL (Pre-existing `origin/main`)** | `95 passed, 11 failed` out of `106`. All `11` failures test stale `/weather` voice navigation removed by `origin/main` commit `b0c7c92` in `src/lib/voice/commands.ts` without updating `test-voice.cjs` (`0` lines modified since `1c7e2fb`). |
-| **Playwright Mobile UI E2E** | `node scripts/verify-mobile-ui.mjs` | **NOT RUN (Requires live `localhost:3000`)** | Browser E2E harness requires running dev/prod Next.js server; documented in [19_REMAINING_ISSUES.md](file:///C:/Users/hellb/Kisaanbuddy/docs/whatsapp-v2/phase1/19_REMAINING_ISSUES.md) & CI. |
+| **Production Build** | `npm run build` (`next build`, Next.js `14.2.3`) | **PASS** (`50/50` static pages + dynamic SSR) | **PASS** |
+| **TypeScript Typecheck** | `tsc --noEmit` | **PASS** (`exit 0`) | **PASS** |
+| **ESLint Check** | `npm run lint` | **PASS** (`exit 0`, warnings only) | **PASS** |
+| **SEO Source Invariants** | `python scripts/test_seo_source_invariants.py` | **PASS** (`24` public, `14` `noindex`) | **PASS** |
+| **Digital Mandi Logic** | `node scripts/test-digital-mandi.cjs` | **PASS (`14/14`)** | **PASS** |
+| **Mobile UI Suite** | `node scripts/test-mobile-ui.cjs` | **PASS (`20/20`)** | **PASS** |
+| **Voice Command Suite** | `node scripts/test-voice.cjs` | **PASS (`106/106`, `0` fail)** | **PASS** |
+| **Playwright Mobile UI E2E** | `node scripts/verify-mobile-ui.mjs` | **NOT RUN** (requires running `http://localhost:3000` server) | — |
+
+### Voice Navigation Fix Summary (Requirement #7)
+- Commit `b0c7c92` removed `/weather` and mapped `/chatbot` to `/weather|mausam|मौसम.../i` in `ROUTE_COMMANDS`, but left out weather/mausam/mosam/barish/मौसम/बारिश aliases from `routeAliases["/chatbot"]` inside [commands.ts](file:///C:/Users/hellb/Kisaanbuddy/frontend-next/src/lib/voice/commands.ts#L62) and left `/weather` expectations in [test-voice.cjs](file:///C:/Users/hellb/Kisaanbuddy/frontend-next/scripts/test-voice.cjs).
+- Added the contextual weather aliases to `routeAliases["/chatbot"]` and updated the 8 stale `/weather` path assertions to `/chatbot` without restoring `/weather` or weakening ambiguity/question/negation checks (`106/106 passed`).
 
 ---
 
-## 2. Crop Doctor PyTorch Vision Verification (`ml/crop_doctor`)
+## 2. Crop Doctor PyTorch Vision Verification (Fail-Closed Preserved)
 
-Executed `pytest -q tests/test_disease_classifier.py tests/test_field_pilot.py tests/test_safety_audit.py` with CPU `torch 2.15.0+cpu`:
+Executed `pytest -q tests/test_disease_classifier.py tests/test_field_pilot.py tests/test_safety_audit.py` on commit `acc9510` with CPU `torch 2.15.0+cpu`:
 
-- **Overall Result:** **`11 passed, 8 failed`** (`13.17s`)
+- **Overall Result:** **`11 passed, 8 failed`** (`12.73s`)
   - `tests/test_field_pilot.py`: **`8 passed, 0 failed`**
   - `tests/test_disease_classifier.py`: **`2 passed, 3 failed`**
   - `tests/test_safety_audit.py`: **`1 passed, 5 failed`**
 
-### Root Cause & Reality-First Compliance
-- **Repository Weight Check:** `0` `.pth` files exist inside `ml/` in the repository (`PTH_COUNT=0`).
-- **Expected External Checkpoint Paths ([service.py](file:///C:/Users/hellb/Kisaanbuddy/ml/crop_doctor/inference/service.py#L54-L57)):**
-  1. `CROP_DOCTOR_MODEL_PATH` env var (configured in [render.yaml](file:///C:/Users/hellb/Kisaanbuddy/render.yaml#L36-L37) as `ml/crop_doctor/artifacts/experiments/exp_c2_efficientnet_b0_pretrained_224/best_model.pth`)
+### Missing Model Assets & Reality-First Compliance (Requirement #8)
+- `0` `.pth` weight checkpoints are stored in git (`PTH_COUNT=0` across `ml/`).
+- Expected external deployment paths ([service.py](file:///C:/Users/hellb/Kisaanbuddy/ml/crop_doctor/inference/service.py#L54-L57)):
+  1. `CROP_DOCTOR_MODEL_PATH` (`ml/crop_doctor/artifacts/experiments/exp_c2_efficientnet_b0_pretrained_224/best_model.pth` per [render.yaml](file:///C:/Users/hellb/Kisaanbuddy/render.yaml#L36-L37))
   2. `ml/crop_doctor/artifacts/experiments/exp_c1_mobilenet_v3_pretrained_224/best_model.pth`
   3. `ml/crop_doctor/artifacts/mobilenet_v3_small/best_model.pth`
-- **Observed Fail-Closed Behavior:** When checkpoints are absent, `CropDoctorInferenceService` refuses to fabricate mock predictions (`WARNING: Checkpoint ... best_model.pth not found. Model unavailable.`), returning `status: "model_unavailable"` and HTTP `503` on `/api/disease/predict`. All `8` failures are caused strictly by absent external model weights rather than code defects; deploy environments must mount/provision the trained `.pth` artifact cleanly before enabling vision diagnostics.
+- Because genuine weights are absent locally, `CropDoctorInferenceService` refuses to invent diagnostic probabilities (`WARNING: Checkpoint ... best_model.pth not found. Model unavailable.`) and fails closed cleanly (`status: "model_unavailable"`, HTTP `503` on `/api/disease/predict`). External deployment must provision/mount the trained checkpoint prior to enabling vision diagnostics.
