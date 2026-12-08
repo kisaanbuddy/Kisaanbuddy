@@ -568,6 +568,7 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
             "WHATSAPP_ACCESS_TOKEN": settings.WHATSAPP_ACCESS_TOKEN,
             "WHATSAPP_APP_SECRET": settings.WHATSAPP_APP_SECRET,
             "WHATSAPP_SIGNATURE_VERIFICATION": settings.WHATSAPP_SIGNATURE_VERIFICATION,
+            "WHATSAPP_INTELLIGENCE_ENGINE": settings.WHATSAPP_INTELLIGENCE_ENGINE,
             "FRONTEND_BASE_URL": settings.FRONTEND_BASE_URL,
             "DEBUG": settings.DEBUG,
         }
@@ -577,6 +578,7 @@ class TestFastAPIWebhookExecution(unittest.TestCase):
         settings.WHATSAPP_ACCESS_TOKEN = "test_meta_prod_token"
         settings.WHATSAPP_APP_SECRET = "test_prod_app_secret_abc123"
         settings.WHATSAPP_SIGNATURE_VERIFICATION = True
+        settings.WHATSAPP_INTELLIGENCE_ENGINE = "legacy"
         settings.FRONTEND_BASE_URL = "https://www.kisaanbuddy.com"
         settings.DEBUG = False
 

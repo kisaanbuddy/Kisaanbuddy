@@ -1619,7 +1619,7 @@ if Column is not None:
         )
         id = Column(Integer, primary_key=True, index=True)
         conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
-        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id", ondelete="CASCADE"), nullable=True, index=True)
         turn_sequence = Column(Integer, nullable=False)
         erasure_generation = Column(Integer, default=0, nullable=False)
         role = Column(String(20), nullable=False)
@@ -1663,7 +1663,7 @@ if Column is not None:
         __tablename__ = "whatsapp_intent_decisions"
         id = Column(Integer, primary_key=True, index=True)
         conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
-        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, unique=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id", ondelete="CASCADE"), nullable=True, unique=True)
         erasure_generation = Column(Integer, default=0, nullable=False)
         primary_intent = Column(String(64), nullable=False, index=True)
         secondary_intents_json = Column(Text, default="[]", nullable=False)
@@ -1685,7 +1685,7 @@ if Column is not None:
         __tablename__ = "whatsapp_capability_executions"
         id = Column(Integer, primary_key=True, index=True)
         conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
-        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id", ondelete="CASCADE"), nullable=True, index=True)
         erasure_generation = Column(Integer, default=0, nullable=False)
         capability_name = Column(String(80), nullable=False, index=True)
         status = Column(String(32), nullable=False)
@@ -1701,7 +1701,7 @@ if Column is not None:
         __tablename__ = "whatsapp_ai_usage_records"
         id = Column(Integer, primary_key=True, index=True)
         conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
-        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id", ondelete="CASCADE"), nullable=True, index=True)
         feature = Column(String(80), nullable=False)
         model = Column(String(80), nullable=False)
         token_source = Column(String(32), default="provider_reported", nullable=False)
