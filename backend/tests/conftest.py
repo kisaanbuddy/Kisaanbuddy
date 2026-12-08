@@ -29,6 +29,8 @@ def isolate_whatsapp_settings():
         "WHATSAPP_APP_SECRET": settings.WHATSAPP_APP_SECRET,
         "WHATSAPP_VERIFY_TOKEN": settings.WHATSAPP_VERIFY_TOKEN,
         "WHATSAPP_SIGNATURE_VERIFICATION": settings.WHATSAPP_SIGNATURE_VERIFICATION,
+        "WHATSAPP_INTELLIGENCE_ENGINE": settings.WHATSAPP_INTELLIGENCE_ENGINE,
+        "WHATSAPP_INTELLIGENCE_SHADOW_MODE": settings.WHATSAPP_INTELLIGENCE_SHADOW_MODE,
     }
     yield
     for key, val in orig_settings.items():

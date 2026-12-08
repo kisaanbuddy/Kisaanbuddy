@@ -397,6 +397,11 @@ async def request_data_erasure(
         {"raw_payload_json": "{}", "normalized_payload_json": "{}", "status": "cancelled_erased"}
     )
 
+    # Purge Phase 2 persistent conversation memory & transcripts inside same erasure TX
+    from services.whatsapp.memory.repository import invalidate_working_memory_redis, purge_conversation_memory_in_tx
+
+    purge_conversation_memory_in_tx(db, conversation_ids=[c.id for c in convs])
+
     # Delete legacy PII records and support tickets
     msgs_deleted = db.query(WhatsAppMessage).filter(WhatsAppMessage.phone_number == normalized).delete()
     tickets_deleted = db.query(WhatsAppSupportTicket).filter(WhatsAppSupportTicket.phone_number == normalized).delete()
@@ -410,6 +415,8 @@ async def request_data_erasure(
     from services.whatsapp.conversation import session_key, sessions
     await state_manager.clear_state(normalized, db=db)
     await sessions.delete(session_key(normalized))
+    for conv in convs:
+        await invalidate_working_memory_redis(conv.id, max_erasure_gen=int(conv.erasure_generation or 1))
     from services.whatsapp.observability import mask_phone_number
     log.info("DPDP Erasure executed for %s: deleted %d msgs, %d tickets", mask_phone_number(normalized), msgs_deleted, tickets_deleted)
     return {
@@ -684,6 +691,75 @@ async def v2_resolve_outbound(
     job.updated_at = now
     db.commit()
     return {"id": job.id, "status": job.status}
+
+
+@router.get("/admin/v2/intelligence", dependencies=[Depends(require_admin)])
+async def v2_intelligence_telemetry(db: Session = Depends(get_db)):
+    """Privacy-safe aggregated AI intelligence metrics (zero raw PII or farmer transcripts)."""
+    from db.models import (
+        WhatsAppAIUsageRecord,
+        WhatsAppCapabilityExecution,
+        WhatsAppIntentDecision,
+    )
+
+    total_decisions = db.query(func.count(WhatsAppIntentDecision.id)).scalar() or 0
+    clarifications = (
+        db.query(func.count(WhatsAppIntentDecision.id))
+        .filter(WhatsAppIntentDecision.clarification_asked == True)  # noqa: E712
+        .scalar()
+        or 0
+    )
+    fallbacks = (
+        db.query(func.count(WhatsAppIntentDecision.id))
+        .filter(WhatsAppIntentDecision.fallback_used == True)  # noqa: E712
+        .scalar()
+        or 0
+    )
+    intent_rows = (
+        db.query(WhatsAppIntentDecision.primary_intent, func.count(WhatsAppIntentDecision.id))
+        .group_by(WhatsAppIntentDecision.primary_intent)
+        .all()
+    )
+    lang_rows = (
+        db.query(WhatsAppIntentDecision.response_language, func.count(WhatsAppIntentDecision.id))
+        .group_by(WhatsAppIntentDecision.response_language)
+        .all()
+    )
+    cap_rows = (
+        db.query(
+            WhatsAppCapabilityExecution.capability_name,
+            WhatsAppCapabilityExecution.status,
+            func.count(WhatsAppCapabilityExecution.id),
+        )
+        .group_by(WhatsAppCapabilityExecution.capability_name, WhatsAppCapabilityExecution.status)
+        .all()
+    )
+    usage_rows = (
+        db.query(
+            WhatsAppAIUsageRecord.token_source,
+            func.coalesce(func.sum(WhatsAppAIUsageRecord.total_tokens), 0),
+            func.count(WhatsAppAIUsageRecord.id),
+        )
+        .group_by(WhatsAppAIUsageRecord.token_source)
+        .all()
+    )
+    return {
+        "engine_mode": getattr(settings, "WHATSAPP_INTELLIGENCE_ENGINE", "v2"),
+        "shadow_mode": bool(getattr(settings, "WHATSAPP_INTELLIGENCE_SHADOW_MODE", False)),
+        "total_decisions": int(total_decisions),
+        "clarification_rate": round(clarifications / total_decisions, 4) if total_decisions else 0.0,
+        "fallback_rate": round(fallbacks / total_decisions, 4) if total_decisions else 0.0,
+        "intent_distribution": {str(i): int(c) for i, c in intent_rows},
+        "language_distribution": {str(l): int(c) for l, c in lang_rows},
+        "capability_executions": [
+            {"capability": str(cap), "status": str(st), "count": int(cnt)}
+            for cap, st, cnt in cap_rows
+        ],
+        "token_usage_by_source": {
+            str(src): {"total_tokens": int(tok or 0), "calls": int(cnt)}
+            for src, tok, cnt in usage_rows
+        },
+    }
 
 
 @router.post("/admin/v2/recover", dependencies=[Depends(require_admin)])

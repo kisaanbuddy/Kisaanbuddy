@@ -1584,3 +1584,130 @@ if Column is not None:
         action_type = Column(String(60), nullable=False)
         result_json = Column(Text, nullable=False)
         created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    # ------------------------------------------------------------------
+    # WhatsApp V2 Phase 2: Conversational Intelligence & Durable Memory
+    # ------------------------------------------------------------------
+    class WhatsAppConversationMemory(Base):  # type: ignore[misc]
+        """Durable working memory & entity slots keyed strictly per canonical conversation."""
+        __tablename__ = "whatsapp_conversation_memory"
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+        schema_version = Column(Integer, default=1, nullable=False)
+        context_version = Column(Integer, default=1, nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        active_topic = Column(String(80), nullable=True)
+        preferred_language = Column(String(16), default="en", nullable=False)
+        temporary_language = Column(String(16), nullable=True)
+        entities_json = Column(Text, default="{}", nullable=False)
+        pending_clarification_json = Column(Text, nullable=True)
+        topic_stack_json = Column(Text, default="[]", nullable=False)
+        recent_tool_refs_json = Column(Text, default="[]", nullable=False)
+        active_goals_json = Column(Text, default="[]", nullable=False)
+        last_user_intent = Column(String(64), nullable=True)
+        memory_json = Column(Text, default="{}", nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+        updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppConversationTurn(Base):  # type: ignore[misc]
+        """Bounded verbatim conversational turn history linked to canonical conversation."""
+        __tablename__ = "whatsapp_conversation_turns"
+        __table_args__ = (
+            UniqueConstraint("conversation_id", "turn_sequence", "role", name="uq_wa_turn_conv_seq_role"),
+        )
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        turn_sequence = Column(Integer, nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        role = Column(String(20), nullable=False)
+        language = Column(String(16), default="en", nullable=False)
+        content = Column(Text, nullable=False)
+        intent = Column(String(64), nullable=True)
+        entities_json = Column(Text, default="{}", nullable=False)
+        summarized = Column(Boolean, default=False, nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppConversationSummary(Base):  # type: ignore[misc]
+        """Rolling compaction summary preserving verified facts when old turns compact."""
+        __tablename__ = "whatsapp_conversation_summaries"
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        start_seq = Column(Integer, nullable=False)
+        end_seq = Column(Integer, nullable=False)
+        summary_text = Column(Text, nullable=False)
+        retained_facts_json = Column(Text, default="{}", nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppAISessionMapping(Base):  # type: ignore[misc]
+        """Durable AI orchestrator session mapping & compact snapshot across worker restarts."""
+        __tablename__ = "whatsapp_ai_session_mappings"
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), unique=True, nullable=False, index=True)
+        session_key_hmac = Column(String(128), nullable=False, index=True)
+        ai_session_id = Column(String(128), nullable=False)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        session_snapshot_json = Column(Text, default="{}", nullable=False)
+        turn_count = Column(Integer, default=0, nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+        updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppIntentDecision(Base):  # type: ignore[misc]
+        """Privacy-safe structured semantic understanding decision telemetry per inbound turn."""
+        __tablename__ = "whatsapp_intent_decisions"
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, unique=True)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        primary_intent = Column(String(64), nullable=False, index=True)
+        secondary_intents_json = Column(Text, default="[]", nullable=False)
+        detected_language = Column(String(16), nullable=False)
+        response_language = Column(String(16), nullable=False)
+        confidence = Column(Float, default=0.0, nullable=False)
+        decision_source = Column(String(40), nullable=False)
+        execution_action = Column(String(40), nullable=False)
+        entities_json = Column(Text, default="{}", nullable=False)
+        used_context = Column(Boolean, default=False, nullable=False)
+        clarification_asked = Column(Boolean, default=False, nullable=False)
+        fallback_used = Column(Boolean, default=False, nullable=False)
+        shadow_mode = Column(Boolean, default=False, nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppCapabilityExecution(Base):  # type: ignore[misc]
+        """Audit trail of agricultural/platform capabilities executed during a turn."""
+        __tablename__ = "whatsapp_capability_executions"
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        erasure_generation = Column(Integer, default=0, nullable=False)
+        capability_name = Column(String(80), nullable=False, index=True)
+        status = Column(String(32), nullable=False)
+        source_url = Column(String(300), nullable=True)
+        duration_ms = Column(Float, default=0.0, nullable=False)
+        freshness_note = Column(String(200), nullable=True)
+        error_code = Column(String(80), nullable=True)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+    class WhatsAppAIUsageRecord(Base):  # type: ignore[misc]
+        """Token & latency accounting per turn distinguishing provider-reported vs estimated usage."""
+        __tablename__ = "whatsapp_ai_usage_records"
+        id = Column(Integer, primary_key=True, index=True)
+        conversation_id = Column(Integer, ForeignKey("whatsapp_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+        inbound_event_id = Column(Integer, ForeignKey("whatsapp_inbound_events.id"), nullable=True, index=True)
+        feature = Column(String(80), nullable=False)
+        model = Column(String(80), nullable=False)
+        token_source = Column(String(32), default="provider_reported", nullable=False)
+        prompt_tokens = Column(Integer, default=0, nullable=False)
+        output_tokens = Column(Integer, default=0, nullable=False)
+        total_tokens = Column(Integer, default=0, nullable=False)
+        latency_ms = Column(Float, default=0.0, nullable=False)
+        status = Column(String(32), default="ok", nullable=False)
+        created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

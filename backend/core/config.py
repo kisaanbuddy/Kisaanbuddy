@@ -122,6 +122,14 @@ class Settings(BaseSettings):
     WHATSAPP_MOCK_MODE: bool = False
     WHATSAPP_EMBEDDED_WORKERS: bool = False
     WHATSAPP_MONTHLY_BUDGET_INR: float = 5000.0
+    WHATSAPP_INTELLIGENCE_ENGINE: str = "v2"  # "v2" (Phase 2 AI) or "legacy" (Phase 1 rollback)
+    WHATSAPP_INTELLIGENCE_SHADOW_MODE: bool = False
+    WHATSAPP_AI_TURN_DEADLINE_SECONDS: float = 25.0
+    WHATSAPP_AI_MAX_MODEL_CALLS_PER_TURN: int = 3
+    WHATSAPP_AI_MAX_TOOL_CALLS_PER_TURN: int = 4
+    WHATSAPP_AI_MAX_OUTPUT_CHARS: int = 1200
+    WHATSAPP_AI_MAX_HISTORY_TURNS: int = 12
+    WHATSAPP_MEMORY_TTL_HOURS: int = 720
     FRONTEND_BASE_URL: str = "https://www.kisaanbuddy.com"
 
     # Multi-number isolation: Meta test sandbox vs Production credentials

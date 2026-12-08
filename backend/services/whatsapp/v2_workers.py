@@ -123,6 +123,9 @@ async def process_one_conversation_job(
     raw_event["phone_number_id"] = conv.phone_number_id
 
     conv_snapshot = {
+        "conversation_id": conv.id,
+        "erasure_generation": expected_erasure_gen,
+        "sequence_number": inbound.sequence_number,
         "state": conv.state,
         "context": json.loads(conv.context_json or "{}"),
         "language": conv.language,
@@ -154,7 +157,22 @@ async def process_one_conversation_job(
             contact_name=turn_result.get("contact_name"),
             linked_user_id=turn_result.get("linked_user_id"),
             business_actions=turn_result.get("business_actions"),
+            memory_commit=turn_result.get("memory_commit"),
         )
+        if commit_res.get("committed") and turn_result.get("memory_commit"):
+            try:
+                from services.whatsapp.memory.contracts import WorkingMemory
+                from services.whatsapp.memory.repository import cache_working_memory_redis
+
+                wm_data = (turn_result.get("memory_commit") or {}).get("working_memory")
+                if isinstance(wm_data, dict):
+                    await cache_working_memory_redis(
+                        conv.id,
+                        expected_erasure_gen,
+                        WorkingMemory.from_dict(wm_data),
+                    )
+            except Exception:
+                pass
         if not commit_res.get("committed"):
             reason = str(commit_res.get("reason") or "commit_aborted")
             if reason == "optimistic_version_conflict":

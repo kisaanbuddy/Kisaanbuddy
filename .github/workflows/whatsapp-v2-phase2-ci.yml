@@ -1,0 +1,102 @@
+name: KisaanBuddy WhatsApp V2 Phase 2 CI
+
+on:
+  pull_request:
+    branches: ["main", "whatsapp-v2/phase2-intelligence"]
+  push:
+    branches: ["whatsapp-v2/phase2-intelligence"]
+
+jobs:
+  backend-and-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: krishiai_test
+          POSTGRES_USER: kisaan_admin
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U kisaan_admin -d krishiai_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies (CPU torch + pytest)
+        working-directory: backend
+        run: |
+          pip install --upgrade pip
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+          pip install pytest pytest-asyncio pytest-cov
+      - name: Verify Alembic 001..013 on PostgreSQL
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+psycopg2://kisaan_admin:ci_test_password@localhost:5432/krishiai_test
+        run: alembic upgrade head
+      - name: Run PostgreSQL Concurrency, Phase 2 Intelligence & Phase 1 Regression Suites
+        working-directory: backend
+        env:
+          TEST_POSTGRES_URL: postgresql+psycopg2://kisaan_admin:ci_test_password@localhost:5432/krishiai_test
+          DATABASE_URL: postgresql+psycopg2://kisaan_admin:ci_test_password@localhost:5432/krishiai_test
+        run: |
+          pytest -q \
+            --cov=services.whatsapp \
+            --cov=api.whatsapp \
+            --cov-report=term-missing \
+            tests/whatsapp_phase2/ \
+            tests/test_whatsapp_phase1_postgresql_concurrency.py \
+            tests/test_whatsapp_phase1_workstream1b.py \
+            tests/test_whatsapp_phase1_invariants_closure.py \
+            tests/test_whatsapp_phase1_coverage_hardening.py \
+            tests/test_whatsapp_phase1_v2_matrix.py \
+            tests/test_whatsapp_phase1_failure_injection_and_benchmark.py \
+            tests/test_whatsapp_unit.py \
+            tests/test_whatsapp_integration.py \
+            tests/test_whatsapp_e2e.py \
+            tests/test_whatsapp_conversation_intelligence.py \
+            tests/test_whatsapp_dual_routing_and_migration.py \
+            tests/test_whatsapp_production_reliability.py \
+            tests/test_whatsapp_enterprise.py \
+            tests/test_whatsapp_reality_first.py \
+            tests/test_migration_006.py
+      - name: Run Shared Auth, Chatbot Advisor, Contextual Weather and Regression Suites
+        working-directory: backend
+        run: |
+          pytest -q \
+            tests/test_admin.py \
+            tests/test_auth.py \
+            tests/test_chatbot_advisor.py \
+            tests/test_farmer_feedback.py \
+            tests/test_contextual_weather.py \
+            tests/test_founder_admin_security.py
+
+  frontend-build-and-seo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build and verify Next.js frontend
+        working-directory: frontend-next
+        run: |
+          npm ci
+          npx next build
+          npx tsc --noEmit
+          npm run lint
+          node scripts/test-digital-mandi.cjs
+          node scripts/test-mobile-ui.cjs
+          node scripts/test-voice.cjs
+      - name: Verify SEO Source Invariants
+        run: python scripts/test_seo_source_invariants.py

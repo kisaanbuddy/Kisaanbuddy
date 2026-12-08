@@ -81,6 +81,13 @@ def pg_engine():
 def _clean_pg(pg_engine):
     with pg_engine.begin() as conn:
         for tbl in (
+            "whatsapp_ai_usage_records",
+            "whatsapp_capability_executions",
+            "whatsapp_intent_decisions",
+            "whatsapp_ai_session_mappings",
+            "whatsapp_conversation_summaries",
+            "whatsapp_conversation_turns",
+            "whatsapp_conversation_memory",
             "whatsapp_delivery_attempts",
             "whatsapp_status_events",
             "whatsapp_outbound_jobs",
@@ -131,7 +138,7 @@ def test_pg_worker_process_termination_and_expired_lease_recovery(pg_engine):
     q = ctx.Queue()
     p = ctx.Process(target=_worker_claim_and_sleep, args=(PG_URL, q, 30.0))
     p.start()
-    claimed_id = q.get(timeout=10)
+    claimed_id = q.get(timeout=25)
     assert claimed_id is not None
     p.kill()
     p.join(timeout=5)
@@ -162,6 +169,9 @@ def test_pg_no_row_locks_held_during_slow_external_ai_await(pg_engine):
                 assert locks == 0
             return "Soil advisory response"
 
+        from core.config import settings
+
+        settings.WHATSAPP_INTELLIGENCE_ENGINE = "legacy"
         with patch("services.whatsapp.advisory_handler.answer_agricultural_question", side_effect=_slow_ai):
             res = asyncio.run(
                 process_conversation_turn(

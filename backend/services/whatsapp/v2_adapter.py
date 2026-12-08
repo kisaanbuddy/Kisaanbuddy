@@ -251,7 +251,24 @@ async def process_conversation_turn(
 
     token = _V2_TURN_COLLECTOR.set(collector)
     try:
+        from core.config import settings
+
         proxy_db = _ReadOnlyTurnSessionProxy(db, collector, virtual_user)
+        engine_mode = (getattr(settings, "WHATSAPP_INTELLIGENCE_ENGINE", "v2") or "v2").strip().lower()
+
+        if engine_mode == "v2":
+            from services.whatsapp.intelligence.orchestrator import run_phase2_conversation_turn
+
+            return await run_phase2_conversation_turn(
+                raw_msg=msg,
+                phone_number=phone_number,
+                phone_number_id=phone_number_id,
+                conversation_context=conversation_context,
+                inbound_event_id=inbound_event_id,
+                contact_name=contact_name,
+                db=proxy_db,  # type: ignore[arg-type]
+            )
+
         await whatsapp_service.process_message_turn(
             msg=msg,
             phone_number=phone_number,
@@ -259,6 +276,26 @@ async def process_conversation_turn(
             db=proxy_db,  # type: ignore[arg-type]
             sender_phone_number_id=phone_number_id if phone_number_id != "default" else None,
         )
+
+        # Optional non-blocking shadow comparison when running legacy primary
+        if getattr(settings, "WHATSAPP_INTELLIGENCE_SHADOW_MODE", False):
+            try:
+                from services.whatsapp.intelligence.orchestrator import run_phase2_conversation_turn
+
+                shadow_out = await run_phase2_conversation_turn(
+                    raw_msg=msg,
+                    phone_number=phone_number,
+                    phone_number_id=phone_number_id,
+                    conversation_context=conversation_context,
+                    inbound_event_id=inbound_event_id,
+                    contact_name=contact_name,
+                    db=proxy_db,  # type: ignore[arg-type]
+                )
+                shadow_dec = (shadow_out.get("memory_commit") or {}).get("intent_decision")
+                if shadow_dec:
+                    shadow_dec["shadow_mode"] = True
+            except Exception:
+                pass
 
         if virtual_user.language and virtual_user.language != initial_language and not collector.language:
             collector.language = virtual_user.language

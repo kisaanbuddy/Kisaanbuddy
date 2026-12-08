@@ -140,6 +140,7 @@ def iso_env(_module_db):
             s.close()
 
     app.dependency_overrides[get_db] = _override_db
+    settings.WHATSAPP_INTELLIGENCE_ENGINE = "legacy"
     client = TestClient(app)
     db = SessionMaker()
     try:

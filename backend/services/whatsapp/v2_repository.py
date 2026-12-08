@@ -676,6 +676,7 @@ def complete_turn_atomically(
     contact_name: Optional[str] = None,
     linked_user_id: Optional[int] = None,
     business_actions: Optional[List[Dict[str, Any]]] = None,
+    memory_commit: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Atomically commit turn state, idempotent side effects, outbound jobs, and job completion.
 
@@ -825,6 +826,12 @@ def complete_turn_atomically(
     if not conv_changed:
         db.rollback()
         return {"committed": False, "reason": "optimistic_version_conflict"}
+
+    # Persist Phase 2 conversational memory, history, decisions & usage atomically inside the same TX
+    if memory_commit:
+        from services.whatsapp.memory.repository import apply_memory_commit_in_tx
+
+        apply_memory_commit_in_tx(db, conv=conv, inbound=inbound, commit_payload=memory_commit, now=now)
 
     # Sync legacy WhatsAppUser table
     wa_user = db.query(WhatsAppUser).filter(WhatsAppUser.phone_number == conv.normalized_phone).first()
