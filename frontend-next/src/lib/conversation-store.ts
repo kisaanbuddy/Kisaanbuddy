@@ -84,7 +84,19 @@ export function loadAllSessions(): ConversationSession[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(SESSIONS_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const sessions: ConversationSession[] = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(sessions)) return [];
+    // A network stream cannot survive a reload. Retain any partial answer,
+    // but never restore the previous page's transient typing indicator.
+    return sessions.map((session) => ({
+      ...session,
+      messages: session.messages.map((message) => message.isStreaming ? {
+        ...message,
+        isStreaming: false,
+        isError: true,
+        text: `${message.text ? message.text + "\n\n" : ""}जवाब अधूरा रह गया। कृपया दोबारा कोशिश करें। / Response interrupted. Please retry.`,
+      } : message),
+    }));
   } catch {
     return [];
   }

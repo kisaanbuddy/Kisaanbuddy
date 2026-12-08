@@ -287,41 +287,76 @@ export async function* streamMessage(
   req: AssistantRequest,
   signal?: AbortSignal
 ): AsyncGenerator<StreamEvent, void, unknown> {
+  const controller = new AbortController()
+  let timedOut = false
+  let idleTimer: ReturnType<typeof setTimeout>
+  const timeout = () => { timedOut = true; controller.abort() }
+  const resetIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(timeout, 60_000) }
+  const cancel = () => controller.abort()
+  signal?.addEventListener("abort", cancel, { once: true })
+  if (signal?.aborted) cancel()
+  resetIdle()
+  const totalTimer = setTimeout(timeout, 180_000)
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  try {
   const r = await fetch("/api/chat/message", {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     credentials: "include",
     body: JSON.stringify({ ...req, stream: true }),
-    signal,
+    signal: controller.signal,
   })
   if (!r.ok || !r.body) {
     throw new AssistantAPIError(await readDetail(r, "Stream failed"), r.status)
   }
 
-  const reader = r.body.getReader()
+  if (!r.headers.get("content-type")?.includes("text/event-stream")) {
+    throw new AssistantAPIError("Unexpected chat response. Please retry.", 502, "invalid_stream")
+  }
+  reader = r.body.getReader()
   const decoder = new TextDecoder("utf-8")
   let buffer = ""
 
-  try {
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n")
+      resetIdle()
+      buffer += decoder.decode(value, { stream: true })
+      buffer = buffer.replace(/\r\n/g, "\n")
       let idx: number
       while ((idx = buffer.indexOf("\n\n")) !== -1) {
         const frame = buffer.slice(0, idx)
         buffer = buffer.slice(idx + 2)
         const evt = parseFrame(frame)
-        if (evt) yield evt
+        if (evt) {
+          yield evt
+          if (evt.type === "done" || evt.type === "error") return
+        }
       }
     }
-    const tail = buffer.trim()
+    const tail = (buffer + decoder.decode()).trim()
     if (tail) {
       const evt = parseFrame(tail)
-      if (evt) yield evt
+      if (evt) {
+        yield evt
+        if (evt.type === "done" || evt.type === "error") return
+      }
     }
+    throw new AssistantAPIError("Connection ended before the answer finished. Please retry.", 502, "stream_interrupted")
+  } catch (error) {
+    if (timedOut) {
+      throw new AssistantAPIError("जवाब आने में अधिक समय लग रहा है। कृपया दोबारा कोशिश करें। / The response timed out. Please retry.", 504, "stream_timeout")
+    }
+    throw error
   } finally {
-    reader.releaseLock()
+    clearTimeout(idleTimer!)
+    clearTimeout(totalTimer)
+    signal?.removeEventListener("abort", cancel)
+    controller.abort()
+    if (reader) {
+      void reader.cancel().catch(() => {})
+      reader.releaseLock()
+    }
   }
 }
 
