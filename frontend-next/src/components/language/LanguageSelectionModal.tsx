@@ -1,9 +1,8 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   PRIMARY_FARMER_LANGS,
-  SELECTABLE_LANGS,
   LANG_NAMES,
   LANG_DETAILS,
   type Lang,
@@ -17,6 +16,7 @@ interface LanguageSelectionModalProps {
   onClose: () => void;
   currentLang: Lang;
   onSelect: (lang: Lang) => void;
+  required?: boolean;
 }
 
 export function LanguageSelectionModal({
@@ -24,16 +24,40 @@ export function LanguageSelectionModal({
   onClose,
   currentLang,
   onSelect,
+  required = false,
 }: LanguageSelectionModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!isOpen) return;
 
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !required) onClose();
+      if (e.key === 'Tab') {
+        const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button');
+        if (!buttons?.length) return;
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [isOpen, onClose, required]);
 
   if (!isOpen) return null;
 
@@ -55,13 +79,15 @@ export function LanguageSelectionModal({
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-stone-900/60 backdrop-blur-xs transition-opacity duration-200"
-        onClick={onClose}
+        className={`fixed inset-0 ${required ? 'bg-gradient-to-b from-emerald-50 via-white to-stone-100' : 'bg-stone-900/60 backdrop-blur-xs'} transition-opacity duration-200`}
+        onClick={required ? undefined : onClose}
         aria-hidden="true"
       />
 
       {/* Modal Dialog Card */}
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="relative z-10 w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-stone-200 bg-white p-5 sm:p-6 shadow-2xl dark:border-stone-800 dark:bg-stone-900 text-stone-900 dark:text-white"
         style={{
           fontFamily:
@@ -76,7 +102,7 @@ export function LanguageSelectionModal({
             </div>
             <div>
               <h2 id="modal-language-title" className="text-lg sm:text-xl font-bold tracking-tight">
-                भाषा बदलें <span className="text-emerald-600 dark:text-emerald-400 font-semibold">/</span> Change Language
+                {required ? 'भाषा चुनें' : 'भाषा बदलें'} <span className="text-emerald-600 dark:text-emerald-400 font-semibold">/</span> {required ? 'Select Language' : 'Change Language'}
               </h2>
               <p className="text-xs text-stone-500 dark:text-stone-400">
                 अपनी पसंदीदा भाषा चुनें &bull; Select your preferred language
@@ -84,14 +110,14 @@ export function LanguageSelectionModal({
             </div>
           </div>
 
-          <button
+          {!required && <button
             type="button"
             onClick={onClose}
             aria-label="बंद करें / Close"
             className="rounded-full p-2 text-stone-400 hover:bg-stone-100 hover:text-stone-700 dark:hover:bg-stone-800 dark:hover:text-stone-200 transition-colors"
           >
             <X className="h-5 w-5" />
-          </button>
+          </button>}
         </div>
 
         {/* 8 Primary Language Cards */}
@@ -101,13 +127,14 @@ export function LanguageSelectionModal({
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
             {PRIMARY_FARMER_LANGS.map((langItem: LanguageMeta) => {
-              const isSelected = currentLang === langItem.code;
+              const isSelected = !required && currentLang === langItem.code;
               return (
                 <button
                   key={langItem.code}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => handleSelect(langItem.code)}
-                  className={`group relative flex flex-col items-start justify-between rounded-2xl p-3 text-left transition-all duration-150 outline-hidden min-h-[84px] ${
+                  className={`group relative flex flex-col items-start justify-between rounded-2xl p-3 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 min-h-[84px] ${
                     isSelected
                       ? 'border-2 border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/40 ring-2 ring-emerald-600/20 shadow-xs'
                       : 'border border-stone-200/90 dark:border-stone-800 bg-white dark:bg-stone-800/80 hover:border-emerald-500 hover:bg-emerald-50/30 dark:hover:bg-emerald-950/20'
@@ -156,11 +183,12 @@ export function LanguageSelectionModal({
           </p>
           <div className="grid grid-cols-3 gap-2">
             {additionalLangs.map((code) => {
-              const isSelected = currentLang === code;
+              const isSelected = !required && currentLang === code;
               return (
                 <button
                   key={code}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => handleSelect(code)}
                   className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
                     isSelected
@@ -183,15 +211,15 @@ export function LanguageSelectionModal({
         <div className="mt-5 flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
           <span className="flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-            भाषा बदलते ही तुरंत लागू होगी &bull; Instant update without reload
+            {required ? 'आगे बढ़ने के लिए भाषा चुनें / Select a language to continue' : 'भाषा बदलते ही तुरंत लागू होगी • Instant update without reload'}
           </span>
-          <button
+          {!required && <button
             type="button"
             onClick={onClose}
             className="rounded-xl bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 px-3.5 py-1.5 text-xs font-bold text-stone-700 dark:text-stone-300 transition-colors"
           >
             बंद करें / Done
-          </button>
+          </button>}
         </div>
       </div>
     </div>
