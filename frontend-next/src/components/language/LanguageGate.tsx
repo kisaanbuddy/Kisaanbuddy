@@ -3,6 +3,7 @@
 import React from 'react';
 import { useLanguage } from '@/lib/language';
 import { LanguageSelectionModal } from './LanguageSelectionModal';
+import { FarmerLanguageWelcomeScreen } from './FarmerLanguageWelcomeScreen';
 
 export function LanguageGate({ children }: { children: React.ReactNode }) {
   const {
@@ -37,11 +38,8 @@ export function LanguageGate({ children }: { children: React.ReactNode }) {
   // The normal homepage, navbar, footer, etc. are NOT rendered.
   if (!isLanguageSelected) {
     return (
-      <LanguageSelectionModal
-        isOpen
-        required
-        currentLang={lang}
-        onClose={closeLanguageModal}
+      <FarmerLanguageWelcomeScreen
+        initialLang={lang}
         onSelect={(selectedLang) => {
           setLang(selectedLang);
         }}

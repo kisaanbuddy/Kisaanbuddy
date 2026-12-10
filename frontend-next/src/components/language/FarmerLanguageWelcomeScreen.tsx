@@ -1,8 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
-import { PRIMARY_FARMER_LANGS, type Lang, type LanguageMeta } from '@/lib/language';
-import { Check, Sparkles, ShieldCheck, ArrowRight } from 'lucide-react';
+import { PRIMARY_FARMER_LANGS, LANG_DETAILS, type Lang } from '@/lib/language';
+import { Check, Sparkles, ArrowRight } from 'lucide-react';
+
+const WELCOME_LANGS = [
+  ...PRIMARY_FARMER_LANGS,
+  ...(['pa', 'ml', 'hi_en'] as const).map((code) => ({
+    code,
+    ...LANG_DETAILS[code],
+    scriptChar: code === 'pa' ? 'ਪ' : code === 'ml' ? 'മ' : 'Hi',
+  })),
+];
 
 interface FarmerLanguageWelcomeScreenProps {
   onSelect: (lang: Lang) => void;
@@ -21,18 +30,13 @@ export function FarmerLanguageWelcomeScreen({ onSelect, initialLang }: FarmerLan
   const handleContinue = () => {
     if (!selectedCode || isSubmitting) return;
     setIsSubmitting(true);
-    // Smooth transition
-    setTimeout(() => {
-      onSelect(selectedCode);
-    }, 200);
+    onSelect(selectedCode);
   };
 
-  const selectedMeta = PRIMARY_FARMER_LANGS.find((l) => l.code === selectedCode);
+  const selectedMeta = WELCOME_LANGS.find((l) => l.code === selectedCode);
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
       aria-label="अपनी भाषा चुनें / Choose your language"
       className="fixed inset-0 z-[9999] flex flex-col justify-between overflow-y-auto bg-gradient-to-b from-[#f3f9f4] via-[#ffffff] to-[#fbf7ee] text-stone-900 select-none antialiased"
       style={{
@@ -76,23 +80,22 @@ export function FarmerLanguageWelcomeScreen({ onSelect, initialLang }: FarmerLan
           </p>
         </div>
 
-        {/* 8 Language Selection Cards Grid */}
+        {/* All supported languages on the full-screen welcome page. */}
         <div
-          role="radiogroup"
+          role="group"
           aria-label="उपलब्ध भाषाएं / Available languages"
           className="grid w-full grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-4 max-w-3xl"
         >
-          {PRIMARY_FARMER_LANGS.map((langItem: LanguageMeta) => {
+          {WELCOME_LANGS.map((langItem) => {
             const isSelected = selectedCode === langItem.code;
             return (
               <button
                 key={langItem.code}
                 type="button"
-                role="radio"
-                aria-checked={isSelected}
+                aria-pressed={isSelected}
                 onClick={() => handleCardClick(langItem.code)}
                 disabled={isSubmitting}
-                className={`group relative flex flex-col items-start justify-between rounded-2xl p-3.5 sm:p-4 text-left transition-all duration-150 outline-hidden min-h-[92px] sm:min-h-[104px] cursor-pointer ${
+                className={`group relative flex flex-col items-start justify-between rounded-2xl p-3.5 sm:p-4 text-left transition-all duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 min-h-[92px] sm:min-h-[104px] cursor-pointer ${
                   isSelected
                     ? 'scale-[1.02] border-2 border-emerald-600 bg-white ring-4 ring-emerald-600/20 shadow-md shadow-emerald-700/15'
                     : 'border border-stone-200/90 bg-white/95 hover:border-emerald-500 hover:bg-emerald-50/40 hover:scale-[1.01] active:scale-[0.98]'
@@ -132,9 +135,6 @@ export function FarmerLanguageWelcomeScreen({ onSelect, initialLang }: FarmerLan
                     <span className="text-xs font-semibold text-stone-500 group-hover:text-stone-700">
                       {langItem.en}
                     </span>
-                    <span className="text-[10px] text-stone-400 font-normal">
-                      &bull; {langItem.region}
-                    </span>
                   </div>
                 </div>
 
@@ -162,7 +162,7 @@ export function FarmerLanguageWelcomeScreen({ onSelect, initialLang }: FarmerLan
             {isSubmitting ? (
               <span className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 animate-spin" />
-                <span>{selectedMeta?.greeting || 'लोड हो रहा है...'}</span>
+                <span>लोड हो रहा है... / Loading...</span>
               </span>
             ) : (
               <span className="flex items-center gap-2">
@@ -183,12 +183,7 @@ export function FarmerLanguageWelcomeScreen({ onSelect, initialLang }: FarmerLan
       {/* Footer Trust Strip */}
       <footer className="relative z-10 border-t border-stone-200/80 bg-white/70 py-3 px-4 text-center backdrop-blur-xs">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[11px] sm:text-xs font-semibold text-stone-600">
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-            100% निःशुल्क कृषि सेवा &bull; Free Agricultural Services
-          </span>
-          <span className="hidden sm:inline text-stone-300">&bull;</span>
-          <span>बिना किसी पंजीकरण के सीधे उपयोग &bull; No Login Required</span>
+          <span>भाषा बाद में भी बदल सकते हैं &bull; You can change your language later</span>
           <span className="hidden sm:inline text-stone-300">&bull;</span>
           <span className="text-emerald-800">🌾 भारत के किसानों के लिए समर्पित</span>
         </div>
