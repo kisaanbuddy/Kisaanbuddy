@@ -1,4 +1,5 @@
 "use client";
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -956,6 +957,14 @@ export default function ChatbotClient() {
               <Stethoscope className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Crop Doctor</span>
             </button>
+
+            {/* Contextual Knowledge Hub Help */}
+            <ContextualHelpLink
+              guideSlug="ai-advisor"
+              labelEn="Guide"
+              labelHi="गाइड"
+              className="hidden sm:inline-flex"
+            />
 
             {/* Dedicated Collapsible Agriculture Dept & Helplines Button */}
             <button

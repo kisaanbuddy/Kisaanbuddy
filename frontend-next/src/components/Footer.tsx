@@ -140,6 +140,13 @@ export function Footer() {
                 <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 <span>Agri Marketplace</span>
               </Link>
+              <Link
+                href="/learn"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/50 hover:bg-emerald-100 transition-colors"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Learn &amp; Help</span>
+              </Link>
             </div>
           </div>
 
@@ -193,6 +200,34 @@ export function Footer() {
               >
                 <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
                 <span>Crop Recommendation</span>
+              </Link>
+              <Link
+                href="/learn"
+                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <span>Learn &amp; Help</span>
+              </Link>
+              <Link
+                href="/learn/guides"
+                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <span>Feature Guides</span>
+              </Link>
+              <Link
+                href="/learn/faq"
+                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <span>FAQs</span>
+              </Link>
+              <Link
+                href="/learn/blogs"
+                className="flex items-center gap-2 text-stone-600 dark:text-stone-400 hover:text-emerald-800 dark:hover:text-emerald-300 transition-colors py-0.5 group"
+              >
+                <ChevronRight className="w-3.5 h-3.5 text-stone-400 group-hover:translate-x-0.5 group-hover:text-emerald-600 transition-all" />
+                <span>Agri Blogs</span>
               </Link>
             </nav>
           </div>

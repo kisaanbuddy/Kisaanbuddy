@@ -49,6 +49,7 @@ import {
   DealerDiscoveryItem,
 } from "@/lib/farmer-api";
 import { useLanguage } from "@/lib/language";
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink";
 import {
   getPriceComparisonI18n,
   formatPriceUnit,
@@ -1625,6 +1626,13 @@ export default function MarketplaceClient() {
                 <Building2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
                 <span>Nearby CHCs & Dealers</span>
               </button>
+
+              <ContextualHelpLink
+                guideSlug="farm-marketplace"
+                labelEn="Help"
+                labelHi="सहायता"
+                className="hidden lg:inline-flex shrink-0"
+              />
 
               {/* List Your Product CTA */}
               <button

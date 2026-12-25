@@ -55,6 +55,7 @@ import {
 } from "lucide-react"
 
 import { useLanguage, type Lang } from "@/lib/language"
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink"
 import { useVoice } from "@/lib/voice/VoiceContext"
 import { getStoredUser } from "@/lib/auth"
 import {
@@ -410,6 +411,12 @@ export default function WorkerConnectClient() {
     <div className="min-h-screen bg-[#fafcf9] text-stone-900 dark:bg-stone-950 dark:text-stone-100 font-sans pb-16">
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 sm:pt-4 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-stone-600 dark:text-stone-400">
+            Worker Connect &amp; Agricultural Labour Directory
+          </span>
+          <ContextualHelpLink guideSlug="worker-connect" />
+        </div>
 
         {/* 3. MAIN NAVIGATION TABS (5 Tabs Container matching Screenshot)            */}
         {/* ========================================================================= */}

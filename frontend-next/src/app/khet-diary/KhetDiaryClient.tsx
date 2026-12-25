@@ -1,4 +1,5 @@
 "use client"
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink"
 
 import React, { useState, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -251,6 +252,7 @@ function KhetDiaryContent() {
         <p className="text-muted-foreground text-xs md:text-sm mt-1.5 max-w-2xl leading-relaxed">
           {dict.description}
         </p>
+        <ContextualHelpLink guideSlug="khet-diary" className="mt-3" />
       </motion.div>
 
       {/* Contextual Field & Harvest Weather Alert (only shown when actionable) */}

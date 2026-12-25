@@ -16,6 +16,9 @@ import {
   User,
   BarChart3,
   Settings,
+  BookOpen,
+  HelpCircle,
+  Compass,
   type LucideIcon,
 } from "lucide-react";
 
@@ -418,6 +421,32 @@ export const MODULE_CONFIGS: Record<string, ModuleConfig> = {
       { label: lang === "hi" ? "डैशबोर्ड" : "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: lang === "hi" ? "खेत डायरी" : "Farm Diary", href: "/khet-diary", icon: FileText },
       { label: lang === "hi" ? "मिट्टी कार्ड" : "Soil Health", href: "/soil-health", icon: FlaskConical },
+    ],
+  },
+  learn: {
+    key: "learn",
+    title: {
+      en: "Learn & Help",
+      hi: "सीखें और मदद",
+      kn: "ಕಲಿಕೆ ಮತ್ತು ಸಹಾಯ",
+    },
+    subtitle: {
+      en: "KisaanBuddy Knowledge Hub — Learn. Explore. Grow with Confidence.",
+      hi: "KisaanBuddy नॉलेज हब — सीखें। समझें। भरोसे के साथ आगे बढ़ें।",
+      kn: "KisaanBuddy ಜ್ಞಾನ ಕೇಂದ್ರ — ಕಲಿಯಿರಿ ಮತ್ತು ಆತ್ಮವಿಶ್ವಾಸದಿಂದ ಬೆಳೆಯಿರಿ.",
+    },
+    badge: "Knowledge Hub",
+    icon: BookOpen,
+    primaryAction: {
+      label: { en: "Getting Started", hi: "शुरुआत करें", kn: "ಪ್ರಾರಂಭಿಸಿ" },
+      href: "/learn/getting-started",
+    },
+    controls: (lang) => [
+      { label: lang === "hi" ? "मुख्य पृष्ठ" : lang === "kn" ? "ಮುಖಪುಟ" : "Overview", href: "/learn", icon: BookOpen },
+      { label: lang === "hi" ? "शुरुआत" : lang === "kn" ? "ಪ್ರಾರಂಭ" : "Getting Started", href: "/learn/getting-started", icon: Compass },
+      { label: lang === "hi" ? "फ़ीचर गाइड" : lang === "kn" ? "ಮಾರ್ಗದರ್ಶಿ" : "Guides", href: "/learn/guides", icon: BookOpen },
+      { label: lang === "hi" ? "सवाल-जवाब" : lang === "kn" ? "ಪ್ರಶ್ನೋತ್ತರ" : "FAQs", href: "/learn/faq", icon: HelpCircle },
+      { label: lang === "hi" ? "कृषि लेख" : lang === "kn" ? "ಲೇಖನಗಳು" : "Agri Blogs", href: "/learn/blogs", icon: FileText },
     ],
   },
 };

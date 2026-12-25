@@ -1,10 +1,29 @@
 import { MetadataRoute } from 'next';
+import { canonicalUrl } from '@/lib/seo';
+import { FEATURE_GUIDES, getPublishedArticles } from '@/lib/knowledge-hub';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.kisaanbuddy.com';
+  const learnPages = [
+    { url: '/learn', changeScore: 0.9, changefreq: 'weekly' as const },
+    { url: '/learn/getting-started', changeScore: 0.8, changefreq: 'weekly' as const },
+    { url: '/learn/guides', changeScore: 0.8, changefreq: 'weekly' as const },
+    { url: '/learn/faq', changeScore: 0.8, changefreq: 'weekly' as const },
+    { url: '/learn/blogs', changeScore: 0.8, changefreq: 'weekly' as const },
+    ...FEATURE_GUIDES.map((g) => ({
+      url: `/learn/guides/${g.slug}`,
+      changeScore: 0.7,
+      changefreq: 'weekly' as const,
+    })),
+    ...getPublishedArticles().map((a) => ({
+      url: `/learn/blogs/${a.slug}`,
+      changeScore: 0.7,
+      changefreq: 'monthly' as const,
+    })),
+  ];
 
   const pages = [
     { url: '', changeScore: 1.0, changefreq: 'daily' as const },
+    ...learnPages,
     { url: '/mandi', changeScore: 0.9, changefreq: 'daily' as const },
     { url: '/marketplace', changeScore: 0.8, changefreq: 'daily' as const },
     { url: '/worker-connect', changeScore: 0.8, changefreq: 'daily' as const },
@@ -27,7 +46,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
 
   return pages.map((page) => ({
-    url: `${baseUrl}${page.url}`,
+    url: canonicalUrl(page.url || '/'),
     lastModified: new Date(),
     changeFrequency: page.changefreq,
     priority: page.changeScore,

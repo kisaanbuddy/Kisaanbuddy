@@ -10,11 +10,16 @@ import { AssistantGate } from '@/components/AssistantGate';
 import { Analytics } from '@vercel/analytics/react';
 import { SwRegister } from '@/components/SwRegister';
 import Breadcrumbs from '@/components/Breadcrumbs';
+import dynamic from 'next/dynamic';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
-import { MobileMenuDrawer } from '@/components/navigation/MobileMenuDrawer';
 import { AppNavigationShell } from '@/components/navigation/AppNavigationShell';
 import { ResponsiveWelcome } from '@/components/mobile/MobileWelcome';
 import { WhatsAppFloatingButton } from '@/components/WhatsAppFloatingButton';
+
+const MobileMenuDrawer = dynamic(
+  () => import('@/components/navigation/MobileMenuDrawer').then((m) => m.MobileMenuDrawer),
+  { ssr: false }
+);
 
 /* ---------- System font stacks ----------
  * Replaced next/font/google to avoid build-time downloads from
@@ -106,22 +111,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           async
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7054228358838096"
           crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          as="image"
-          href="/images/hero/hero-indian-farmer-mobile.webp"
-          type="image/webp"
-          fetchPriority="high"
-          media="(max-width: 640px)"
-        />
-        <link
-          rel="preload"
-          as="image"
-          href="/images/hero/hero-indian-farmer.webp"
-          type="image/webp"
-          fetchPriority="high"
-          media="(min-width: 641px)"
         />
         <script
           type="application/ld+json"

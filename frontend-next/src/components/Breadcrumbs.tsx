@@ -13,6 +13,11 @@ const labels: Record<string, string> = {
   "khet-diary": "khetDiary", about: "aboutUs", founders: "founders",
   contact: "contactUs", privacy: "privacyPolicy", terms: "termsConditions",
   disclaimer: "disclaimerLabel", "cookie-policy": "cookiePolicy", impact: "impact",
+  learn: "Learn & Help",
+  "getting-started": "Getting Started",
+  guides: "Feature Guides",
+  faq: "FAQs",
+  blogs: "Agri Blogs",
 };
 
 const hiddenRoutes = new Set([

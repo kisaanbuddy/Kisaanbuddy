@@ -12,6 +12,7 @@ import { MarketComparison } from "./MarketComparison";
 import { MarketWatchlist } from "./MarketWatchlist";
 import { MarketPhoto } from "./MarketPhoto";
 import { useMandiText } from "./useMandiText";
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink";
 import "./digital-mandi.css";
 const MarketMap = dynamic(() => import("./MarketMap"), { ssr: false, loading: () => <div className="dm-skeleton dm-map" /> });
 type View = "prices" | "compare" | "nearby" | "watchlist";
@@ -79,7 +80,7 @@ export default function DigitalMandi() {
   const activeFilters = Object.entries(filters).filter(([, value]) => value !== "");
   const select = (key: "commodity" | "variety" | "state" | "district" | "market", label: string, options: string[]) => <label>{label}<select value={filters[key]} onChange={e => filter(key, e.target.value)}><option value="">{text("All", "सभी")}</option>{Array.from(new Set([...options, filters[key]].filter(Boolean))).map(v => <option key={v} value={v}>{v}</option>)}</select></label>;
   return <div className="dm">
-    <header className="dm-header"><div className="dm-brand-mark"><Store size={26} /></div><div><span className="dm-eyebrow">KISAANBUDDY</span><h1>{text("Digital Mandi", "डिजिटल मंडी")}</h1><p>{text("Find your crop. Compare markets. Plan your sale.", "फसल खोजें। मंडियों की तुलना करें। बिक्री की योजना बनाएँ।")}</p></div><Link className="dm-market-link" href="/marketplace">{text("Marketplace", "बाज़ार")}<ArrowUpRight size={17} /></Link></header>
+    <header className="dm-header"><div className="dm-brand-mark"><Store size={26} /></div><div><span className="dm-eyebrow">KISAANBUDDY</span><h1>{text("Digital Mandi", "डिजिटल मंडी")}</h1><p>{text("Find your crop. Compare markets. Plan your sale.", "फसल खोजें। मंडियों की तुलना करें। बिक्री की योजना बनाएँ।")}</p></div><div className="flex flex-wrap items-center gap-2 shrink-0"><ContextualHelpLink guideSlug="mandi-prices" /><Link className="dm-market-link" href="/marketplace">{text("Marketplace", "बाज़ार")}<ArrowUpRight size={17} /></Link></div></header>
     <nav className="dm-tabs" aria-label={text("Mandi sections", "मंडी अनुभाग")}>{([ ["prices", Store, "Market prices", "मंडी भाव"], ["compare", Scale, "Compare & calculate", "तुलना और हिसाब"], ["nearby", MapPin, "Find mandis", "मंडी खोजें"], ["watchlist", Bookmark, "Watchlist & alerts", "वॉचलिस्ट और अलर्ट"] ] as const).map(([key, Icon, en, hi]) => <button type="button" key={key} className={view === key ? "active" : ""} aria-current={view === key ? "page" : undefined} onClick={() => setView(key)}><Icon size={18} />{text(en, hi)}{key === "compare" && selected.length > 0 && <span className="dm-count">{selected.length}</span>}</button>)}</nav>
     {notice && <div className="dm-notice" role="status"><span>{notice}</span><button type="button" className="dm-icon" aria-label={text("Dismiss message", "संदेश हटाएँ")} onClick={() => setNotice("")}><X size={16} /></button></div>}
     {(view === "prices" || view === "nearby") && <>

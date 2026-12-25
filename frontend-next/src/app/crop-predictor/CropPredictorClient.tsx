@@ -1,4 +1,5 @@
 "use client"
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink"
 
 import React, { useState, useEffect, useRef } from "react"
 import dynamic from "next/dynamic"
@@ -361,6 +362,10 @@ export default function CropPredictorClient() {
             {dict.subtitle ||
               "Find suitable crops for your farm using soil conditions, weather intelligence, Copernicus satellite observations and remote sensing."}
           </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <ContextualHelpLink guideSlug="crop-recommendation" />
+            <ContextualHelpLink guideSlug="weather-intelligence" labelEn="Weather Guide" labelHi="मौसम गाइड" />
+          </div>
         </div>
 
         {/* 4 Compact Capability Badges */}

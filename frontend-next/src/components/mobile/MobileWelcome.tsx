@@ -27,7 +27,7 @@ const FEATURE_COPY: Record<string, {hi: [string, string, string]; en: [string, s
 };
 export const WELCOME_SERVICE_KEYS: string[] = WELCOME_SERVICES.map(service => service.key);
 export function shouldShowWelcome(input: { ready: boolean; languageSelected: boolean; languageOpen: boolean; seen: boolean; pathname: string }) {
-  return input.ready && input.languageSelected && !input.languageOpen && !input.seen && !/^\/(admin|login|signup|reset-password)(?:\/|$)/.test(input.pathname);
+  return input.ready && input.languageSelected && !input.languageOpen && !input.seen && !/^\/(admin|login|signup|reset-password|learn)(?:\/|$)/.test(input.pathname);
 }
 
 function ServicesWelcome() {
