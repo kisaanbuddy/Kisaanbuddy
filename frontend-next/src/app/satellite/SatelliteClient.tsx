@@ -3,6 +3,7 @@
 import React, { useState } from "react"
 import dynamic from "next/dynamic"
 import { MobileSatelliteView } from "@/components/mobile/MobileSatelliteView"
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink"
 import { Satellite, Layers, RefreshCw, ShieldCheck } from "lucide-react"
 import { useLanguage } from "@/lib/language"
 import type { SatelliteObservation, RadarObservation, PolygonAreaResult } from "@/lib/satellite-api"
@@ -55,6 +56,7 @@ export default function SatelliteClient() {
             <p className="text-xs text-muted-foreground">
               Direct remote sensing observations. Monitor field-level NDVI vigor, NDWI moisture, and Sentinel-1 SAR radar backscatter.
             </p>
+            <ContextualHelpLink guideSlug="satellite-monitoring" className="mt-2" />
           </div>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-300">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />

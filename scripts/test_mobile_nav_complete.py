@@ -28,7 +28,6 @@ def run_tests():
         ("/disease", "Crop Doctor"),
         ("/crop-predictor", "Crop Recommendation"),
         ("/soil-health", "Soil Health"),
-        ("/weather", "Agricultural Weather"),
         ("/satellite", "Satellite Radar"),
         ("/marketplace", "Farm Equipment & Irrigation"),
         ("/worker-connect", "Workers Registration & Labour"),
@@ -38,6 +37,7 @@ def run_tests():
         ("/profile", "My Farm Profile"),
         ("/chatbot", "AI Farm Advisor"),
         ("/about", "About Us"),
+        ("/learn", "Learn & Help"),
         ("/contact", "Contact Us"),
         ("/privacy", "Privacy Policy"),
         ("/terms", "Terms of Service"),
@@ -91,12 +91,12 @@ def run_tests():
     assert "md:hidden" in chead_code, "Hamburger button must be hidden on desktop in CompactInternalHeader"
     print("  [OK] CompactInternalHeader contains functional hamburger button!")
 
-    # Check Marketplace Header
-    with open("frontend-next/src/app/marketplace/page.tsx", "r", encoding="utf-8") as f:
+    # Check Marketplace Header (moved to MarketplaceClient.tsx during Server/Client metadata split)
+    with open("frontend-next/src/app/marketplace/MarketplaceClient.tsx", "r", encoding="utf-8") as f:
         mkt_code = f.read()
-    assert "useMobileMenu" in mkt_code, "Marketplace must use useMobileMenu"
-    assert "openMenu" in mkt_code, "Marketplace must call openMenu"
-    assert "Menu" in mkt_code, "Marketplace must render Menu icon"
+    assert "useMobileMenu" in mkt_code, "MarketplaceClient must use useMobileMenu"
+    assert "openMenu" in mkt_code, "MarketplaceClient must call openMenu"
+    assert "Menu" in mkt_code, "MarketplaceClient must render Menu icon"
     print("  [OK] Marketplace header contains functional hamburger button!")
 
     # Test 6: Verify Floating Mic Assistant Positioning

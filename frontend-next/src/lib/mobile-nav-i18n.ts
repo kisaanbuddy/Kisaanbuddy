@@ -48,6 +48,7 @@ export interface DrawerTranslations {
     dashboard: DrawerItemTranslation;
     profile: DrawerItemTranslation;
     chatbot: DrawerItemTranslation;
+    learnHelp: DrawerItemTranslation;
     about: DrawerItemTranslation;
     contact: DrawerItemTranslation;
     privacy: DrawerItemTranslation;
@@ -171,6 +172,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "Farmer Dashboard", desc: "Farm command center & insights" },
       profile: { title: "My Farm Profile", desc: "Field acreage, soil & crop records" },
       chatbot: { title: "AI Farm Advisor", desc: "24x7 voice & chat farming assistant" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, onboarding, FAQs & agri blogs" },
       about: { title: "About KisaanBuddy", desc: "Mission, team & vision" },
       contact: { title: "Help & Contact", desc: "Farmer helpline & feedback" },
       privacy: { title: "Privacy Policy", desc: "Data protection & safety" },
@@ -213,6 +215,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "किसान डैशबोर्ड", desc: "खेत की समग्र स्थिति व कार्य" },
       profile: { title: "मेरा खेत प्रोफाइल", desc: "जमीन का रकबा, मिट्टी व फसलें" },
       chatbot: { title: "AI कृषि सलाहकार", desc: "आवाज से 24x7 खेती के सवाल पूछें" },
+      learnHelp: { title: "सीखें और मदद", desc: "गाइड, शुरुआत, FAQ और कृषि लेख" },
       about: { title: "हमारे बारे में", desc: "किसानबडी का उद्देश्य व टीम" },
       contact: { title: "संपर्क व सहायता", desc: "सहायता केंद्र व सुझाव" },
       privacy: { title: "गोपनीयता नीति", desc: "किसान डेटा की सुरक्षा" },
@@ -255,6 +258,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "ರೈತ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", desc: "ಕೃಷಿ ನಿರ್ವಹಣೆ ಮತ್ತು ಒಳನೋಟಗಳು" },
       profile: { title: "ನನ್ನ ಜಮೀನು ಪ್ರೊಫೈಲ್", desc: "ಜಮೀನಿನ ವಿಸ್ತೀರ್ಣ, ಮಣ್ಣು ಮತ್ತು ಬೆಳೆಗಳು" },
       chatbot: { title: "AI ಕೃಷಿ ಸಲಹೆಗಾರ", desc: "ಧ್ವನಿ ಮೂಲಕ 24x7 ಕೃಷಿ ಮಾಹಿತಿ" },
+      learnHelp: { title: "ಕಲಿಕೆ ಮತ್ತು ಸಹಾಯ", desc: "ಮಾರ್ಗದರ್ಶಿ, FAQ ಮತ್ತು ಕೃಷಿ ಲೇಖನಗಳು" },
       about: { title: "ನಮ್ಮ ಬಗ್ಗೆ", desc: "ಕಿಸಾನ್‌ಬಡ್ಡಿಯ ಉದ್ದೇಶ ಮತ್ತು ತಂಡ" },
       contact: { title: "ಸಂಪರ್ಕಿಸಿ & ಸಹಾಯ", desc: "ಸಹಾಯವಾಣಿ ಮತ್ತು ಪ್ರತಿಕ್ರಿಯೆ" },
       privacy: { title: "ಗೌಪ್ಯತಾ ನೀತಿ", desc: "ರೈತರ ಮಾಹಿತಿ ಭದ್ರತೆ" },
@@ -297,6 +301,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "விவசாயி டாஷ்போர்டு", desc: "பண்ணை கட்டளை மையம்" },
       profile: { title: "என் பண்ணை சுயவிவரம்", desc: "நிலத்தின் பரப்பளவு & மண் விவரங்கள்" },
       chatbot: { title: "AI விவசாய உதவியாளர்", desc: "குரல் மூலம் 24x7 விவசாய உதவி" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "எங்களை பற்றி", desc: "கிசான்படியின் நோக்கம் மற்றும் குழு" },
       contact: { title: "தொடர்பு & உதவி", desc: "உதவி மையம் மற்றும் கருத்து" },
       privacy: { title: "தனியுரிமைக் கொள்கை", desc: "விவசாயி தரவு பாதுகாப்பு" },
@@ -339,6 +344,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "రైతు డాష్‌బోర్డ్", desc: "పొలం పర్యవేక్షణ కేంద్రం" },
       profile: { title: "నా పొలం ప్రొఫైల్", desc: "భూమి విస్తీర్ణం & పంట వివరాలు" },
       chatbot: { title: "AI వ్యవసాయ సహాయకుడు", desc: "వాయిస్ ద్వారా 24x7 సలహాలు" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "మా గురించి", desc: "కిసాన్‌బడ్డీ లక్ష్యం & బృందం" },
       contact: { title: "సహాయం & సంప్రదించండి", desc: "హెల్ప్‌లైన్ మరియు అభిప్రాయం" },
       privacy: { title: "గోప్యతా విధానం", desc: "రైతు సమాచార భద్రత" },
@@ -381,6 +387,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "ഡാഷ്‌ബോർഡ്", desc: "കൃഷിസ്ഥലത്തിന്റെ സമഗ്ര വിവരങ്ങൾ" },
       profile: { title: "എന്റെ കൃഷിയിടം", desc: "ഭൂമിയുടെ അളവും മണ്ണുവിവരങ്ങളും" },
       chatbot: { title: "AI കാർഷിക സഹായി", desc: "ശബ്ദത്തിലൂടെ 24x7 കാർഷിക ഉപദേശം" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "ഞങ്ങളെ കുറിച്ച്", desc: "ലക്ഷ്യവും പ്രവർത്തനങ്ങളും" },
       contact: { title: "സഹായം & ബന്ധപ്പെടുക", desc: "ഹെൽപ്പ് ലൈൻ വിവരങ്ങൾ" },
       privacy: { title: "സ്വകാര്യതാ നയം", desc: "ഡാറ്റാ സുരക്ഷ" },
@@ -423,6 +430,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "शेतकरी डॅशबोर्ड", desc: "शेती नियंत्रण केंद्र" },
       profile: { title: "माझे शेत प्रोफाइल", desc: "जमिनीचे क्षेत्र व माती माहिती" },
       chatbot: { title: "AI कृषी सल्लागार", desc: "आवाजाद्वारे 24x7 शेती सल्ला" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "आमच्याबद्दल", desc: "उद्दिष्ट व संघ" },
       contact: { title: "मदत व संपर्क", desc: "हेल्पलाइन व अभिप्राय" },
       privacy: { title: "गोपनीयता धोरण", desc: "डेटा सुरक्षा" },
@@ -465,6 +473,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "কৃষক ড্যাশবোর্ড", desc: "খামার পর্যবেক্ষণ কেন্দ্র" },
       profile: { title: "আমার খামার প্রোফাইল", desc: "জমির পরিমাণ ও মাটির তথ্য" },
       chatbot: { title: "AI কৃষি সহকারী", desc: "ভয়েসের মাধ্যমে ২৪x৭ পরামর্শ" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "আমাদের সম্পর্কে", desc: "উদ্দেশ্য ও দল" },
       contact: { title: "সহায়তা ও যোগাযোগ", desc: "হেল্পলাইন ও মতামত" },
       privacy: { title: "গোপনীয়তা নীতি", desc: "কৃষক তথ্যের সুরক্ষা" },
@@ -507,6 +516,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "ਕਿਸਾਨ ਡੈਸ਼ਬੋਰਡ", desc: "ਖੇਤ ਕਮਾਂਡ ਸੈਂਟਰ" },
       profile: { title: "ਮੇਰਾ ਖੇਤ ਪ੍ਰੋਫਾਈਲ", desc: "ਜ਼ਮੀਨ ਦਾ ਰਕਬਾ ਤੇ ਮਿੱਟੀ ਦਾ ਵੇਰਵਾ" },
       chatbot: { title: "AI ਖੇਤੀ ਸਲਾਹਕਾਰ", desc: "ਆਵਾਜ਼ ਰਾਹੀਂ 24x7 ਖੇਤੀ ਸਲਾਹ" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "ਸਾਡੇ ਬਾਰੇ", desc: "ਮਿਸ਼ਨ ਅਤੇ ਟੀਮ" },
       contact: { title: "ਸਹਾਇਤਾ ਤੇ ਸੰਪਰਕ", desc: "ਹੈਲਪਲਾਈਨ ਤੇ ਫੀਡਬੈਕ" },
       privacy: { title: "ਗੋਪਨੀਯਤਾ ਨੀਤੀ", desc: "ਡਾਟਾ ਸੁਰੱਖਿਆ" },
@@ -549,6 +559,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "ખેડૂત ડેશબોર્ડ", desc: "ખેતર કમાન્ડ સેન્ટર" },
       profile: { title: "મારું ખેતર પ્રોફાઇલ", desc: "જમીનનું ક્ષેત્રફળ અને માટી વિગતો" },
       chatbot: { title: "AI કૃષિ સલાહકાર", desc: "અવાજ દ્વારા 24x7 ખેતી સલાહ" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "અમારા વિશે", desc: "હેતુ અને ટીમ" },
       contact: { title: "સહાય & સંપર્ક", desc: "હેલ્પલાઇન અને પ્રતિસાદ" },
       privacy: { title: "ગોપનીયતા નીતિ", desc: "ડેટા સુરક્ષા" },
@@ -591,6 +602,7 @@ export const DRAWER_I18N: Record<Lang, DrawerTranslations> = {
       dashboard: { title: "Farmer Dashboard", desc: "Farm command center" },
       profile: { title: "My Farm Profile", desc: "Acreage, soil & crop records" },
       chatbot: { title: "AI Farm Advisor", desc: "Voice & chat se 24x7 farming tips" },
+      learnHelp: { title: "Learn & Help", desc: "Guides, FAQs & Knowledge Hub" },
       about: { title: "About KisaanBuddy", desc: "Mission, team aur vision" },
       contact: { title: "Help & Contact", desc: "Helpline aur feedback" },
       privacy: { title: "Privacy Policy", desc: "Kisan data security" },

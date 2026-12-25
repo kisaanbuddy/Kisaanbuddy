@@ -1,20 +1,12 @@
 /**
  * KisaanBuddy Service Worker — network-first for navigation, cache-first for static assets
  */
-const CACHE = "KisaanBuddy-v5"
+const CACHE = "KisaanBuddy-v6"
 const OFFLINE_URL = "/"
 
-// Pages to pre-cache
+// Minimal safe public shell pre-cache (never pre-caches auth-gated routes or telemetry)
 const PRECACHE = [
   "/",
-  "/dashboard",
-  "/mandi",
-  "/weather",
-  "/disease",
-  "/worker-connect",
-  "/schemes",
-  "/soil-health",
-  "/crop-predictor",
   "/manifest.json",
 ]
 

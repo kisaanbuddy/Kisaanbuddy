@@ -1,4 +1,5 @@
 "use client"
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink"
 
 import { useLanguage, type Lang } from '@/lib/language'
 import { SCHEMES_I18N } from '@/lib/schemes-i18n'
@@ -366,6 +367,7 @@ export default function SchemesClient() {
             <p className="text-muted-foreground text-sm md:text-base mt-2 max-w-2xl leading-relaxed">
               {dict.description}
             </p>
+            <ContextualHelpLink guideSlug="government-schemes" className="mt-3" />
           </div>
 
           <div className="flex flex-wrap gap-2.5">

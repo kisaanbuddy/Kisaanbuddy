@@ -314,6 +314,15 @@ export function Header() {
 
           {/* ── Right side controls ── */}
           <div className="flex items-center gap-1.5 md:gap-2">
+            {/* Knowledge Hub: Learn & Help */}
+            <Link
+              href="/learn"
+              className="hidden md:inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-600/25 bg-emerald-50/60 dark:bg-emerald-950/40 px-2.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+              <span>{lang === 'hi' ? 'सीखें और मदद' : lang === 'kn' ? 'ಕಲಿಕೆ ಮತ್ತು ಸಹಾಯ' : 'Learn & Help'}</span>
+            </Link>
+
             {/* Quick Search */}
             <button
               type="button"
@@ -645,6 +654,15 @@ export function Header() {
                 >
                   <Sparkles className="h-4 w-4 text-emerald-600" />
                   <span>{PUBLIC_NAV_LABELS.features[lang] || "Features"}</span>
+                </Link>
+
+                <Link
+                  href="/learn"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
+                >
+                  <BookOpen className="h-4 w-4 text-emerald-600" />
+                  <span>{lang === 'hi' ? 'सीखें और मदद' : lang === 'kn' ? 'ಕಲಿಕೆ ಮತ್ತು ಸಹಾಯ' : 'Learn & Help'}</span>
                 </Link>
 
                 <Link

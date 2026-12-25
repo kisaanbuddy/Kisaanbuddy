@@ -4,7 +4,9 @@ import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/lib/language'
 import ALL_SCHEMES_DATA from '@/lib/schemes-data.json'
-import { Search, X, Landmark, Cpu, HelpCircle, ArrowRight } from 'lucide-react'
+import { searchKnowledgeHub } from '@/lib/knowledge-hub/search'
+import { resolveLocalizedText } from '@/lib/knowledge-hub/types'
+import { Search, X, Landmark, Cpu, HelpCircle, ArrowRight, BookOpen } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { modalBackdropVariants, modalDialogVariants } from '@/lib/motion'
 
@@ -13,7 +15,7 @@ interface SearchResultItem {
   title: string
   desc: string
   link: string
-  category: 'tool' | 'scheme' | 'faq'
+  category: 'tool' | 'scheme' | 'faq' | 'guide' | 'blog' | 'glossary'
   answer?: string
 }
 
@@ -349,7 +351,19 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
       }
     })
 
-    return tempResults.slice(0, 8)
+    // 3. Index Knowledge Hub (guides, FAQs, published blogs, glossary)
+    const kbMatches = searchKnowledgeHub(q, 'all')
+    kbMatches.slice(0, 4).forEach((kb) => {
+      tempResults.push({
+        id: `kb-${kb.id}`,
+        title: resolveLocalizedText(kb.title, lang).value,
+        desc: resolveLocalizedText(kb.snippet, lang).value,
+        link: kb.href,
+        category: kb.kind,
+      })
+    })
+
+    return tempResults.slice(0, 10)
   }, [query, lang])
 
   const handleSelect = (link: string) => {
@@ -416,6 +430,7 @@ export default function SearchModal({ isOpen, onClose }: SearchModalProps) {
                     {item.category === 'tool' && <Cpu className="h-4 w-4" />}
                     {item.category === 'scheme' && <Landmark className="h-4 w-4" />}
                     {item.category === 'faq' && <HelpCircle className="h-4 w-4" />}
+                    {(item.category === 'guide' || item.category === 'blog' || item.category === 'glossary') && <BookOpen className="h-4 w-4" />}
                   </span>
 
                   <div className="flex-1 min-w-0">

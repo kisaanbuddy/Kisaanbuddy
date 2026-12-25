@@ -1,4 +1,5 @@
 "use client"
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink"
 import { useLanguage } from '@/lib/language'
 import { MobileSoilView } from '@/components/mobile/MobileSoilView'
 import { ContextualWeatherNotice } from '@/components/contextual/ContextualWeatherNotice'
@@ -646,6 +647,7 @@ export default function SoilHealthPage() {
             <p className="text-muted-foreground text-xs md:text-sm mt-1.5 max-w-2xl leading-relaxed">
               Enter your soil test parameters to compute nutrient requirements and custom fertilization schedules.
             </p>
+            <ContextualHelpLink guideSlug="soil-health" className="mt-3" />
           </div>
           <div className="h-12 w-12 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
             <TestTube className="h-6 w-6" />

@@ -1,4 +1,5 @@
 "use client";
+import { ContextualHelpLink } from "@/components/knowledge-hub/ContextualHelpLink";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -352,6 +353,7 @@ export default function DiseaseClient() {
                 ? "ಎಲೆಯ ಫೋಟೋ ತೆಗೆಯಿರಿ ಅಥವಾ ರೋಗದ ಲಕ್ಷಣ ತಿಳಿಸಿ — ಸೂಕ್ತ ಚಿಕಿತ್ಸೆ ಮತ್ತು ಔಷಧಿ ತಿಳಿಯಿರಿ."
                 : "Diagnose crop leaf disease with an image or symptom description, and get practical treatment steps."}
             </p>
+            <ContextualHelpLink guideSlug="crop-doctor" className="mt-3" />
           </div>
 
           <div className="flex items-center gap-2">

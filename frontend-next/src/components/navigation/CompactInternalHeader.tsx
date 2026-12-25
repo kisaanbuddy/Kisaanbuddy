@@ -170,7 +170,7 @@ export function CompactInternalHeader() {
                     )}
                   </div>
                   {currentSubtitle && (
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 font-normal leading-none truncate hidden lg:block">
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400 font-normal leading-none truncate max-w-[160px] xl:max-w-[210px] hidden lg:block">
                       {currentSubtitle}
                     </p>
                   )}
@@ -181,12 +181,16 @@ export function CompactInternalHeader() {
             {/* ── 2. CENTER: MODULE-SPECIFIC CONTEXTUAL CONTROLS ── */}
             <nav
               aria-label={`${currentTitle} Contextual Controls`}
-              className="hidden md:flex items-center gap-1 overflow-x-auto scrollbar-none py-1 max-w-xl xl:max-w-2xl px-2"
+              className="hidden md:flex flex-1 min-w-0 items-center justify-start xl:justify-center gap-0.5 xl:gap-1 overflow-x-auto scrollbar-none py-1 px-1"
             >
               {controls.map((item) => {
                 const currentTab = searchParams?.get("tab");
                 const isTabMatch = item.queryTab && currentTab === item.queryTab;
-                const isExactHrefMatch = !item.queryTab && pathname === item.href;
+                const isExactHrefMatch =
+                  !item.queryTab &&
+                  (pathname === item.href ||
+                    (item.href.startsWith("/learn/") &&
+                      Boolean(pathname?.startsWith(`${item.href}/`))));
                 const isActive = Boolean(isTabMatch || isExactHrefMatch);
 
                 const ControlIcon = item.icon;
@@ -195,6 +199,7 @@ export function CompactInternalHeader() {
                   <Link
                     key={item.label}
                     href={item.href}
+                    aria-current={isActive ? "page" : undefined}
                     className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors duration-150 ${
                       isActive
                         ? "bg-emerald-700/10 dark:bg-emerald-400/10 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-700/20 dark:border-emerald-400/20"
@@ -216,7 +221,9 @@ export function CompactInternalHeader() {
               {moduleConfig.primaryAction && (
                 <Link
                   href={moduleConfig.primaryAction.href}
-                  className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition active:scale-95"
+                  className={`${
+                    controls.length >= 5 ? "hidden 2xl:inline-flex" : "hidden sm:inline-flex"
+                  } items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition active:scale-95`}
                 >
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -358,13 +365,18 @@ export function CompactInternalHeader() {
             {controls.map((item) => {
               const currentTab = searchParams?.get("tab");
               const isTabMatch = item.queryTab && currentTab === item.queryTab;
-              const isExactHrefMatch = !item.queryTab && pathname === item.href;
+              const isExactHrefMatch =
+                !item.queryTab &&
+                (pathname === item.href ||
+                  (item.href.startsWith("/learn/") &&
+                    Boolean(pathname?.startsWith(`${item.href}/`))));
               const isActive = Boolean(isTabMatch || isExactHrefMatch);
 
               return (
                 <Link
                   key={item.label}
                   href={item.href}
+                  aria-current={isActive ? "page" : undefined}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition ${
                     isActive
                       ? "bg-emerald-700 text-white shadow-xs font-bold"

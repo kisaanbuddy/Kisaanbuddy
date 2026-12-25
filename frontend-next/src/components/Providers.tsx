@@ -5,11 +5,16 @@ import { LanguageProvider } from '@/lib/language';
 import { AuthProvider } from '@/lib/auth';
 import { AuthGate } from '@/components/AuthGate';
 import { LanguageGate } from '@/components/language/LanguageGate';
+import dynamic from 'next/dynamic';
 import { FarmerFeedbackProvider } from '@/components/farmer/FarmerFeedbackContext';
-import { FarmerFeedbackModal } from '@/components/farmer/FarmerFeedbackModal';
 import { MobileMenuProvider } from '@/components/navigation/MobileMenuContext';
 import { CartProvider } from '@/lib/cart/CartContext';
 import { VoiceProvider } from '@/lib/voice/VoiceContext';
+
+const FarmerFeedbackModal = dynamic(
+  () => import('@/components/farmer/FarmerFeedbackModal').then((m) => m.FarmerFeedbackModal),
+  { ssr: false }
+);
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (

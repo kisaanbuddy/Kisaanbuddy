@@ -247,6 +247,14 @@ export function MobileMenuDrawer() {
       title: dict.catSupport,
       items: [
         {
+          href: "/learn",
+          icon: BookOpen,
+          title: dict.items.learnHelp.title,
+          desc: dict.items.learnHelp.desc,
+          color: "text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60",
+          badge: "Hub",
+        },
+        {
           href: "/about",
           icon: Info,
           title: dict.items.about.title,
