@@ -13,8 +13,12 @@ they return {"error": "..."} so the model can recover gracefully.
 """
 from __future__ import annotations
 
+import html
 import logging
+import re
+from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Dict, Optional
+from urllib.parse import quote_plus, unquote, urlparse, parse_qs
 
 log = logging.getLogger(__name__)
 
@@ -331,10 +335,21 @@ async def _tool_diagnose_crop_disease(
 # ============================================================================
 def _frontend_base_url() -> str:
     from core.config import settings
-    base = (getattr(settings, "FRONTEND_URL", None) or "https://kisaanbuddy.in").rstrip("/")
-    if "localhost" in base or "127.0.0.1" in base:
-        return "https://kisaanbuddy.in"
+    base = (
+        getattr(settings, "FRONTEND_BASE_URL", None)
+        or getattr(settings, "FRONTEND_URL", None)
+        or "https://www.kisaanbuddy.com"
+    ).strip().rstrip("/")
+    if not base or "localhost" in base or "127.0.0.1" in base:
+        return "https://www.kisaanbuddy.com"
     return base
+
+
+def _marketplace_search_url(base_url: str, query: str = "") -> str:
+    cleaned = (query or "").strip()
+    if cleaned:
+        return f"{base_url}/marketplace?q={quote_plus(cleaned)}"
+    return f"{base_url}/marketplace"
 
 
 async def _tool_search_agri_products(
@@ -447,8 +462,9 @@ async def _tool_search_agri_products(
         return {
             "count": len(results),
             "products": results,
+            "marketplace_url": _marketplace_search_url(base_url, query or category or ""),
             "note": (
-                "Only genuine verified products matching your criteria are shown."
+                "Only genuine verified products matching your criteria are shown. Use product_url or marketplace_url when linking to KisaanBuddy."
                 if results else
                 "No verified products matched those exact filters in the KisaanBuddy marketplace."
             ),
@@ -504,7 +520,7 @@ async def _tool_search_rental_equipment(
     state: Optional[str] = None,
     pincode: Optional[str] = None,
     max_price: Optional[float] = None,
-    listing_type: str = "rent",
+    listing_type: str = "all",
     limit: int = 5,
 ) -> Dict[str, Any]:
     """Search genuine farm equipment rental/sale listings by location, PIN code, and budget."""
@@ -540,9 +556,10 @@ async def _tool_search_rental_equipment(
                 hay = f"{eq.title or ''} {eq.brand or ''} {eq.model_name or ''} {eq.category or ''} {eq.district or ''} {eq.tehsil_or_block or ''}".lower()
                 if q and q not in hay:
                     continue
+                display_title = eq.title or f"{eq.brand} {eq.model_name}".strip()
                 listings_out.append({
                     "listing_id": eq.id,
-                    "title": eq.title or f"{eq.brand} {eq.model_name}",
+                    "title": display_title,
                     "brand": eq.brand,
                     "model_name": eq.model_name,
                     "category": eq.category,
@@ -560,7 +577,7 @@ async def _tool_search_rental_equipment(
                     "provider_type": eq.provider_type,
                     "location": ", ".join(filter(None, [eq.village, eq.tehsil_or_block, eq.district, eq.state, eq.pincode])),
                     "image_url": eq.image_url,
-                    "listing_url": f"{base_url}/marketplace?tab=equipment&listing={eq.id}",
+                    "listing_url": f"{base_url}/marketplace?listing={eq.id}&q={quote_plus(display_title)}",
                     "is_reference_only": False,
                 })
                 if len(listings_out) >= lim:
@@ -575,6 +592,7 @@ async def _tool_search_rental_equipment(
                     hay = f"{c.brand or ''} {c.model_name or ''} {c.category or ''}".lower()
                     if q and q not in hay:
                         continue
+                    label = f"{c.brand or ''} {c.model_name or ''}".strip()
                     reference_models.append({
                         "catalog_id": c.id,
                         "brand": c.brand,
@@ -583,6 +601,7 @@ async def _tool_search_rental_equipment(
                         "hp_rating": c.hp_rating,
                         "indicative_price_inr": c.indicative_price,
                         "provenance_source": c.provenance_source,
+                        "catalog_url": f"{base_url}/marketplace?catalog={c.id}&q={quote_plus(label)}",
                         "is_reference_only": True,
                     })
                     if len(reference_models) >= 3:
@@ -592,9 +611,11 @@ async def _tool_search_rental_equipment(
             "live_rental_count": len(listings_out),
             "rental_listings": listings_out,
             "reference_catalog_models": reference_models,
+            "marketplace_url": _marketplace_search_url(base_url, query or category or ""),
             "policy_note": (
+                "Always share the KisaanBuddy listing_url, catalog_url, or marketplace_url returned here—never external competitor links. "
                 "Live listings are from real owners/CHCs; availability must be confirmed by the provider. "
-                "Reference catalog models (if shown) are NOT available for booking."
+                "Reference catalog models (if shown) are NOT active rental/sale listings for booking."
             ),
         }
     except Exception as e:
@@ -825,6 +846,7 @@ async def _tool_search_marketplace(
         from db.session import SessionLocal
         from db.models import EquipmentListing, ProduceListing
         q = (query or "").strip().lower()
+        base_url = _frontend_base_url()
         items = []
         with SessionLocal() as db:
             eq_q = db.query(EquipmentListing).filter(EquipmentListing.availability_status == "available")
@@ -835,16 +857,18 @@ async def _tool_search_marketplace(
                 if not q or q in text_block:
                     price_str = f"₹{int(eq.price):,}" if eq.price else "Negotiable"
                     unit = f"/{eq.price_unit}" if eq.price_unit else ""
+                    title = eq.title or f"{eq.brand} {eq.model_name}".strip()
                     items.append({
                         "id": eq.id,
                         "type": "equipment",
-                        "title": eq.title or f"{eq.brand} {eq.model_name}",
+                        "title": title,
                         "category": eq.category,
                         "listing_type": eq.listing_type,
                         "price": f"{price_str}{unit}",
                         "location": f"{eq.district or ''}, {eq.state or ''}".strip(", "),
                         "owner_name": eq.owner_name,
                         "contact_phone": eq.owner_phone,
+                        "listing_url": f"{base_url}/marketplace?listing={eq.id}&q={quote_plus(title)}",
                     })
                     if len(items) >= limit:
                         break
@@ -864,6 +888,7 @@ async def _tool_search_marketplace(
                             "location": f"{pr.district or ''}, {pr.state or ''}".strip(", "),
                             "farmer_name": pr.farmer_name,
                             "contact_phone": pr.farmer_phone,
+                            "listing_url": _marketplace_search_url(base_url, pr.crop_name or query),
                         })
                         if len(items) >= limit:
                             break
@@ -871,6 +896,7 @@ async def _tool_search_marketplace(
         return {
             "count": len(items),
             "listings": items,
+            "marketplace_url": _marketplace_search_url(base_url, query or category or ""),
             "source": "KisaanBuddy Authentic Marketplace (Farmer/Owner Direct)",
         }
     except Exception as e:
@@ -1154,6 +1180,133 @@ async def _tool_get_soil_health_advisory(
 
 
 # ============================================================================
+# Live Internet Search for Fertilizers & Agricultural Reference Information
+# ============================================================================
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _clean_html_text(raw: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub("", raw or ""))).strip()
+
+
+def _unwrap_ddg_url(raw_href: str) -> str:
+    href = html.unescape((raw_href or "").strip())
+    if href.startswith("//"):
+        href = "https:" + href
+    parsed = urlparse(href)
+    if "duckduckgo.com" in parsed.netloc and parsed.path.startswith("/l/"):
+        qs = parse_qs(parsed.query)
+        uddg = qs.get("uddg")
+        if uddg and uddg[0]:
+            return unquote(uddg[0])
+    return href
+
+
+async def _tool_search_agri_web(
+    query: str,
+    topic: str = "fertilizer",
+    limit: int = 4,
+) -> Dict[str, Any]:
+    """Search the live internet for verified agricultural, fertilizer, and crop nutrition info."""
+    q = (query or "").strip()
+    if not q:
+        return {"error": "Provide a search query."}
+
+    lim = max(1, min(6, int(limit or 4)))
+    search_q = q if "india" in q.lower() or "icar" in q.lower() else f"{q} India agriculture"
+    results: list[Dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    headers = {"User-Agent": "KisaanBuddy/1.0 (https://www.kisaanbuddy.com; contact@kisaanbuddy.com)"}
+
+    try:
+        import httpx
+
+        async with httpx.AsyncClient(timeout=8.0, headers=headers, follow_redirects=True) as client:
+            try:
+                r = await client.post("https://lite.duckduckgo.com/lite/", data={"q": search_q})
+                if r.status_code == 200 and r.text:
+                    anchor_matches = re.findall(
+                        r"<a\b([^>]*\bclass=['\"]result-link['\"][^>]*)>(.*?)</a>",
+                        r.text,
+                        re.IGNORECASE | re.DOTALL,
+                    )
+                    snippets = re.findall(
+                        r"<td[^>]*\bclass=['\"]result-snippet['\"][^>]*>(.*?)</td>",
+                        r.text,
+                        re.IGNORECASE | re.DOTALL,
+                    )
+                    for idx, (attrs, raw_title) in enumerate(anchor_matches):
+                        href_m = re.search(r"\bhref=['\"]([^'\"]+)['\"]", attrs, re.IGNORECASE)
+                        if not href_m:
+                            continue
+                        url = _unwrap_ddg_url(href_m.group(1))
+                        if not url.startswith("http") or "duckduckgo.com/y.js" in url or url in seen_urls:
+                            continue
+                        title = _clean_html_text(raw_title)
+                        snippet = _clean_html_text(snippets[idx]) if idx < len(snippets) else ""
+                        if not title:
+                            continue
+                        seen_urls.add(url)
+                        results.append({
+                            "title": title,
+                            "url": url,
+                            "snippet": snippet[:320],
+                            "source": urlparse(url).netloc or "web",
+                        })
+                        if len(results) >= lim:
+                            break
+            except Exception as exc:
+                log.info("DuckDuckGo lite search skipped: %s", exc)
+
+            if len(results) < lim:
+                try:
+                    rw = await client.get(
+                        "https://en.wikipedia.org/w/api.php",
+                        params={
+                            "action": "query",
+                            "list": "search",
+                            "srsearch": q,
+                            "format": "json",
+                            "srlimit": max(1, lim - len(results)),
+                        },
+                    )
+                    if rw.status_code == 200:
+                        for item in rw.json().get("query", {}).get("search") or []:
+                            title = (item.get("title") or "").strip()
+                            if not title:
+                                continue
+                            wiki_url = f"https://en.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}"
+                            if wiki_url in seen_urls:
+                                continue
+                            seen_urls.add(wiki_url)
+                            results.append({
+                                "title": title,
+                                "url": wiki_url,
+                                "snippet": _clean_html_text(item.get("snippet") or "")[:320],
+                                "source": "en.wikipedia.org",
+                            })
+                            if len(results) >= lim:
+                                break
+                except Exception as exc:
+                    log.info("Wikipedia search skipped: %s", exc)
+    except Exception as exc:
+        log.warning("tool search_agri_web failed: %s", exc)
+        return {"error": f"Web search unavailable: {exc}"}
+
+    return {
+        "query": q,
+        "topic": topic,
+        "count": len(results),
+        "results": results,
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "reality_first_note": (
+            "External web references only — cite exact source URLs and advise confirming fertilizer doses "
+            "with a Soil Health Card, product label, or local KVK. Never present web snippets as KisaanBuddy seller inventory."
+        ),
+    }
+
+
+# ============================================================================
 # Registry + dispatcher
 # ============================================================================
 ToolFn = Callable[..., Awaitable[Dict[str, Any]]]
@@ -1181,6 +1334,7 @@ TOOLS: Dict[str, ToolFn] = {
     "get_crop_calendar": _tool_get_crop_calendar,
     "analyze_farming_economics": _tool_analyze_farming_economics,
     "get_soil_health_advisory": _tool_get_soil_health_advisory,
+    "search_agri_web": _tool_search_agri_web,
 }
 
 

@@ -522,11 +522,15 @@ export default function MarketplaceClient() {
   const { registerVisibleItems, registerSelectedItem } = useVoice();
   const searchParams = useSearchParams();
 
-  // Voice Search parameter detection from URL
+  // Voice & Deep-Link Search parameter detection from URL
+  const deepLinkHandledRef = useRef<string | null>(null);
   useEffect(() => {
     const urlQ = searchParams?.get("q");
+    const urlProduct = searchParams?.get("product");
     if (urlQ && urlQ !== searchQuery) {
       setSearchQuery(urlQ);
+    } else if (!urlQ && urlProduct && urlProduct !== searchQuery) {
+      setSearchQuery(urlProduct.replace(/[-_]+/g, " "));
     }
   }, [searchParams]);
 
@@ -925,6 +929,27 @@ export default function MarketplaceClient() {
 
     return list;
   }, [equipmentListings, catalogItems, auditImageMap]);
+
+  // Open deep-linked equipment listing or catalog item from Talk to Kisan links
+  useEffect(() => {
+    if (!unifiedProducts.length) return;
+    const listingParam = searchParams?.get("listing");
+    const catalogParam = searchParams?.get("catalog");
+    const token = listingParam ? `listing:${listingParam}` : catalogParam ? `catalog:${catalogParam}` : null;
+    if (!token || deepLinkHandledRef.current === token) return;
+
+    const matched = listingParam
+      ? unifiedProducts.find((p) => p.listingId === Number(listingParam))
+      : catalogParam
+      ? unifiedProducts.find((p) => p.catalogId === Number(catalogParam))
+      : undefined;
+
+    if (matched) {
+      deepLinkHandledRef.current = token;
+      setSelectedProduct(matched);
+      setSelectedImageIndex(0);
+    }
+  }, [unifiedProducts, searchParams]);
 
   // Unique brands with counts
   const availableBrands = useMemo(() => {
