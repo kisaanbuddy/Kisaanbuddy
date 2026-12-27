@@ -43,6 +43,7 @@ from schemas.chatbot import (
 from services.chat import stt_service, tts_service
 from services.chat.chat_service import ChatError, get_orchestrator, health_info
 from services.chat.farmer_context import build_farmer_context, format_farmer_context, get_optional_user_id
+from services.chat.free_llm_providers import list_provider_catalog
 from services.chat.gemini_service import (
     GeminiBadRequestError,
     analyze_crop_image_with_gemini,
@@ -299,8 +300,13 @@ async def delete_session(request: Request, session_id: str):
 async def assistant_health():
     h = health_info()
     tts_h = tts_service.health()
+    catalog = list_provider_catalog()
     providers = [
         AssistantProvider(name=h["model"], role="llm", configured=h["llm_configured"]),
+        *[
+            AssistantProvider(name=p["key"], role="llm", configured=bool(p["configured"]))
+            for p in catalog["providers"]
+        ],
         AssistantProvider(name="google-speech-recognition", role="stt", configured=stt_service.is_configured()),
         AssistantProvider(name="gemini-audio-stt", role="stt", configured=is_gemini_configured()),
         AssistantProvider(name="edge-neural", role="tts", configured=tts_h.get("edge_neural", True)),
@@ -315,18 +321,28 @@ async def assistant_health():
     )
 
 
+# --- /providers ---
+@router.get("/providers")
+async def list_llm_providers():
+    """Return all cataloged free LLM API providers and their real configuration status."""
+    return list_provider_catalog()
+
+
 # --- /usage (admin-only token telemetry & usage logs) ---
 @router.get("/usage")
 async def gemini_usage_stats(
     recent_limit: int = Query(default=25, ge=1, le=200),
     _admin: User = Depends(require_admin),
 ):
-    """Return aggregated Gemini API token usage, cache hit metrics, and recent call logs (Admin only)."""
+    """Return aggregated LLM API token usage, cache hit metrics, and recent call logs (Admin only)."""
+    h = health_info()
     return {
         "provider": "google-genai",
         "primary_model": settings.GEMINI_MODEL,
         "vision_model": settings.GEMINI_VISION_MODEL,
         "configured": is_gemini_configured(),
+        "configured_free_providers": h["configured_free_providers"],
+        "catalog_providers_total": h["total_catalog_providers"],
         "metrics": usage_tracker.summary(recent_limit=recent_limit),
     }
 

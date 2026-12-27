@@ -29,8 +29,16 @@ from schemas.chatbot import (
     SessionState,
 )
 from services.chat.farmer_context import format_farmer_context
+from services.chat.free_llm_providers import (
+    PROVIDER_BY_KEY,
+    get_configured_openai_compat_chain,
+    list_provider_catalog,
+    normalize_provider_key,
+)
 from services.chat.gemini_service import (
+    GeminiAuthError,
     GeminiBadRequestError,
+    GeminiBillingError,
     GeminiConfigError,
     GeminiError,
     build_gemini_tools,
@@ -46,6 +54,11 @@ from services.chat.gemini_service import (
 from services.chat.knowledge import format_knowledge_context
 from services.chat.language_detect import resolve_language
 from services.chat.memory import SessionStore, sessions
+from services.chat.openai_compat_service import (
+    OpenAICompatError,
+    build_openai_messages,
+    stream_openai_compat_with_fallback,
+)
 from services.chat.prompts import TOOL_SCHEMAS, build_system_messages
 from services.chat.tools import enabled_tools, run_tool
 
@@ -121,6 +134,12 @@ class ChatOrchestrator:
             self._gemini_tools = build_gemini_tools(schemas)
         return self._gemini_tools
 
+    def _get_openai_tools(self) -> List[Dict[str, Any]]:
+        return [
+            s for s in TOOL_SCHEMAS
+            if self.allowed_tools is None or s["function"]["name"] in self.allowed_tools
+        ]
+
     # ------------------------------------------------------------------
     # Public — streaming (SSE) chat
     # ------------------------------------------------------------------
@@ -131,7 +150,7 @@ class ChatOrchestrator:
         user_id: Optional[int] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """Yield SSE event dicts: {event, data}."""
-        # 1. Validate & optimize uploaded image BEFORE creating session or calling Gemini
+        # 1. Validate & optimize uploaded image BEFORE creating session or calling LLM
         opt_image: Optional[Tuple[bytes, str, Dict[str, Any]]] = None
         if req.image_base64:
             try:
@@ -143,17 +162,64 @@ class ChatOrchestrator:
                 )
                 return
 
-        if not is_gemini_configured():
-            err = GeminiConfigError()
-            yield self._evt(
-                "error",
-                {"message": err.user_message, "code": err.code, "status_code": err.status_code},
+        has_image = opt_image is not None
+        requested_provider = normalize_provider_key(req.provider) if req.provider else ""
+        gemini_ready = is_gemini_configured()
+
+        if requested_provider:
+            if requested_provider == "gemini":
+                if not gemini_ready:
+                    err = GeminiConfigError()
+                    yield self._evt(
+                        "error",
+                        {"message": err.user_message, "code": err.code, "status_code": err.status_code},
+                    )
+                    return
+                compat_targets: List[Dict[str, Any]] = []
+            elif requested_provider not in PROVIDER_BY_KEY and requested_provider != "openai":
+                yield self._evt(
+                    "error",
+                    {
+                        "message": f"Unknown AI provider '{req.provider}'. Check /api/chat/providers for supported keys.",
+                        "code": "unknown_provider",
+                        "status_code": 400,
+                    },
+                )
+                return
+            else:
+                compat_targets = get_configured_openai_compat_chain(
+                    preferred_provider=requested_provider,
+                    preferred_model=req.model,
+                    for_vision=has_image,
+                    include_gemini=True,
+                )
+                if not compat_targets:
+                    spec = PROVIDER_BY_KEY.get(requested_provider)
+                    env_hint = spec.env_var if spec else "OPENAI_API_KEY"
+                    yield self._evt(
+                        "error",
+                        {
+                            "message": f"Provider '{req.provider}' is not configured on the server (set {env_hint}).",
+                            "code": "provider_not_configured",
+                            "status_code": 503,
+                        },
+                    )
+                    return
+        else:
+            compat_targets = get_configured_openai_compat_chain(
+                preferred_model=req.model,
+                for_vision=has_image,
             )
-            return
+            if not gemini_ready and not compat_targets:
+                err = GeminiConfigError()
+                yield self._evt(
+                    "error",
+                    {"message": err.user_message, "code": err.code, "status_code": err.status_code},
+                )
+                return
 
         session, _ = await self._ingest(req, user_id=user_id)
         lang = resolve_language(req.language, _strip_farm_context_prefix(req.message))
-        has_image = opt_image is not None
 
         yield self._evt("session", {"session_id": session.id, "language": lang})
 
@@ -169,6 +235,9 @@ class ChatOrchestrator:
 
         # 2. Cost optimization: serve non-personal general agri queries from cache
         cache_key: Optional[str] = None
+        cache_model_tag = settings.GEMINI_MODEL
+        if req.provider or req.model:
+            cache_model_tag = f"{requested_provider or 'auto'}:{req.model or 'default'}"
         if self.channel_instruction is None and _is_cacheable_query(
             req.message,
             has_image=has_image,
@@ -179,7 +248,7 @@ class ChatOrchestrator:
             cache_key = response_cache.build_key(
                 _strip_farm_context_prefix(req.message),
                 lang,
-                settings.GEMINI_MODEL,
+                cache_model_tag,
             )
             cached_payload = await response_cache.get(cache_key)
             if cached_payload and cached_payload.get("content"):
@@ -210,6 +279,7 @@ class ChatOrchestrator:
                         "used_tools": [],
                         "finish_reason": "stop",
                         "cached": True,
+                        "provider": cached_payload.get("provider", "google-genai"),
                         "model": cached_payload.get("model", settings.GEMINI_MODEL),
                         "usage": {"prompt_tokens": 0, "output_tokens": 0, "total_tokens": 0},
                     },
@@ -241,164 +311,270 @@ class ChatOrchestrator:
         if self.channel_instruction:
             yield self._evt("grounding_evidence", {"reference": kb_context})
 
-        # 4. Build Gemini Contents from trimmed history + current user turn
-        from google.genai import types
-
-        contents: List[types.Content] = self._to_gemini_contents(prior)
-        user_parts: List[types.Part] = []
-        if opt_image is not None:
-            opt_bytes, opt_mime, img_meta = opt_image
-            log.info(
-                "Optimized crop image %s -> %s (saved %d bytes)",
-                img_meta.get("original_dimensions"),
-                img_meta.get("final_dimensions"),
-                img_meta.get("bytes_saved", 0),
-            )
-            user_parts.append(types.Part.from_bytes(data=opt_bytes, mime_type=opt_mime))
-        user_parts.append(types.Part.from_text(text=req.message))
-        contents.append(types.Content(role="user", parts=user_parts))
-
+        # 4. Execute via native Gemini primary (if ready & requested/auto) or OpenAI-compatible chain
         used_tools: List[str] = []
         full_text_parts: List[str] = []
         finish_reason: Optional[str] = "stop"
+        active_provider = "google-genai"
         active_model = settings.GEMINI_VISION_MODEL if has_image else settings.GEMINI_MODEL
         agg_usage = {"prompt_tokens": 0, "output_tokens": 0, "thoughts_tokens": 0, "total_tokens": 0}
 
-        try:
-            if has_image:
-                # Multimodal vision stream (crop leaf/soil/document image)
-                last_chunk_usage: Dict[str, int] = {}
-                async for chunk, used_model in stream_with_retry(
-                    contents=contents,
-                    feature="vision_diagnosis",
-                    models=get_model_chain(for_vision=True),
-                    system_instruction=system_instruction,
-                    temperature=0.15,
-                    max_output_tokens=settings.GEMINI_VISION_MAX_OUTPUT_TOKENS,
-                    tools=None,
-                ):
-                    active_model = used_model
-                    self._effective_vision_model = used_model
-                    c_usage = extract_usage_counts(chunk)
-                    if c_usage["total_tokens"] or c_usage["prompt_tokens"]:
-                        last_chunk_usage = c_usage
-                    txt = getattr(chunk, "text", None)
-                    if txt:
-                        full_text_parts.append(txt)
-                        yield self._evt("token", {"text": txt})
-                    cands = getattr(chunk, "candidates", None) or []
-                    if cands and getattr(cands[0], "finish_reason", None):
-                        finish_reason = str(cands[0].finish_reason).lower()
-                agg_usage = last_chunk_usage or agg_usage
-                if opt_image is not None and opt_image[2].get("bytes_saved", 0) > 0:
-                    usage_tracker.record(
-                        feature="vision_image_resize",
-                        model=active_model,
-                        cached=True,
-                        status="ok",
-                        image_bytes_saved=opt_image[2]["bytes_saved"],
-                    )
-            else:
-                # Text + native Gemini function calling + streaming
-                gemini_tools = self._get_tools()
-                for round_idx in range(MAX_TOOL_ROUNDS + 1):
-                    allow_tools = round_idx < MAX_TOOL_ROUNDS
-                    round_tool_calls: List[Any] = []
-                    round_model_parts: List[Any] = []
-                    round_text_parts: List[str] = []
-                    round_usage: Dict[str, int] = {}
+        use_gemini_first = gemini_ready and requested_provider in ("", "gemini")
+        need_compat = not use_gemini_first
 
+        if use_gemini_first:
+            from google.genai import types
+
+            contents: List[types.Content] = self._to_gemini_contents(prior)
+            user_parts: List[types.Part] = []
+            if opt_image is not None:
+                opt_bytes, opt_mime, img_meta = opt_image
+                log.info(
+                    "Optimized crop image %s -> %s (saved %d bytes)",
+                    img_meta.get("original_dimensions"),
+                    img_meta.get("final_dimensions"),
+                    img_meta.get("bytes_saved", 0),
+                )
+                user_parts.append(types.Part.from_bytes(data=opt_bytes, mime_type=opt_mime))
+            user_parts.append(types.Part.from_text(text=req.message))
+            contents.append(types.Content(role="user", parts=user_parts))
+
+            try:
+                if has_image:
+                    # Multimodal vision stream (crop leaf/soil/document image)
+                    last_chunk_usage: Dict[str, int] = {}
                     async for chunk, used_model in stream_with_retry(
                         contents=contents,
-                        feature="chat",
-                        models=get_model_chain(for_vision=False),
+                        feature="vision_diagnosis",
+                        models=get_model_chain(for_vision=True),
                         system_instruction=system_instruction,
-                        temperature=0.3,
-                        max_output_tokens=settings.GEMINI_MAX_OUTPUT_TOKENS,
-                        tools=gemini_tools if allow_tools else None,
+                        temperature=0.15,
+                        max_output_tokens=settings.GEMINI_VISION_MAX_OUTPUT_TOKENS,
+                        tools=None,
                     ):
                         active_model = used_model
-                        self._effective_model = used_model
+                        self._effective_vision_model = used_model
                         c_usage = extract_usage_counts(chunk)
                         if c_usage["total_tokens"] or c_usage["prompt_tokens"]:
-                            round_usage = c_usage
-
-                        cands = getattr(chunk, "candidates", None) or []
-                        if cands:
-                            cand = cands[0]
-                            if getattr(cand, "finish_reason", None):
-                                finish_reason = str(cand.finish_reason).lower()
-                            content_obj = getattr(cand, "content", None)
-                            for part in getattr(content_obj, "parts", None) or []:
-                                if getattr(part, "function_call", None) is not None:
-                                    round_model_parts.append(part)
-                                    round_tool_calls.append(part.function_call)
-                                elif getattr(part, "thought_signature", None) is not None and getattr(part, "text", None) is None:
-                                    round_model_parts.append(part)
-
+                            last_chunk_usage = c_usage
                         txt = getattr(chunk, "text", None)
                         if txt:
-                            round_text_parts.append(txt)
                             full_text_parts.append(txt)
                             yield self._evt("token", {"text": txt})
+                        cands = getattr(chunk, "candidates", None) or []
+                        if cands and getattr(cands[0], "finish_reason", None):
+                            finish_reason = str(cands[0].finish_reason).lower()
+                    agg_usage = last_chunk_usage or agg_usage
+                    if opt_image is not None and opt_image[2].get("bytes_saved", 0) > 0:
+                        usage_tracker.record(
+                            feature="vision_image_resize",
+                            model=active_model,
+                            cached=True,
+                            status="ok",
+                            image_bytes_saved=opt_image[2]["bytes_saved"],
+                        )
+                else:
+                    # Text + native Gemini function calling + streaming
+                    gemini_tools = self._get_tools()
+                    for round_idx in range(MAX_TOOL_ROUNDS + 1):
+                        allow_tools = round_idx < MAX_TOOL_ROUNDS
+                        round_tool_calls: List[Any] = []
+                        round_model_parts: List[Any] = []
+                        round_text_parts: List[str] = []
+                        round_usage: Dict[str, int] = {}
+
+                        async for chunk, used_model in stream_with_retry(
+                            contents=contents,
+                            feature="chat",
+                            models=get_model_chain(for_vision=False),
+                            system_instruction=system_instruction,
+                            temperature=0.3,
+                            max_output_tokens=settings.GEMINI_MAX_OUTPUT_TOKENS,
+                            tools=gemini_tools if allow_tools else None,
+                        ):
+                            active_model = used_model
+                            self._effective_model = used_model
+                            c_usage = extract_usage_counts(chunk)
+                            if c_usage["total_tokens"] or c_usage["prompt_tokens"]:
+                                round_usage = c_usage
+
+                            cands = getattr(chunk, "candidates", None) or []
+                            if cands:
+                                cand = cands[0]
+                                if getattr(cand, "finish_reason", None):
+                                    finish_reason = str(cand.finish_reason).lower()
+                                content_obj = getattr(cand, "content", None)
+                                for part in getattr(content_obj, "parts", None) or []:
+                                    if getattr(part, "function_call", None) is not None:
+                                        round_model_parts.append(part)
+                                        round_tool_calls.append(part.function_call)
+                                    elif getattr(part, "thought_signature", None) is not None and getattr(part, "text", None) is None:
+                                        round_model_parts.append(part)
+
+                            txt = getattr(chunk, "text", None)
+                            if txt:
+                                round_text_parts.append(txt)
+                                full_text_parts.append(txt)
+                                yield self._evt("token", {"text": txt})
+
+                        for k in agg_usage:
+                            agg_usage[k] += int(round_usage.get(k, 0) or 0)
+
+                        if not round_tool_calls:
+                            break
+
+                        # Preserve exact model parts (function_call + thought_signature) in conversation
+                        if round_text_parts:
+                            round_model_parts.insert(0, types.Part.from_text(text="".join(round_text_parts)))
+                        contents.append(types.Content(role="model", parts=round_model_parts))
+
+                        for fc in round_tool_calls:
+                            fn_name = getattr(fc, "name", "")
+                            if fn_name:
+                                used_tools.append(fn_name)
+                                yield self._evt("tool_start", {"name": fn_name})
+
+                        results = await _execute_gemini_tools(round_tool_calls, self.allowed_tools)
+                        response_parts: List[types.Part] = []
+                        for fc, result in zip(round_tool_calls, results):
+                            fn_name = getattr(fc, "name", "")
+                            yield self._evt("tool_end", {"name": fn_name, "ok": "error" not in result})
+                            if self.channel_instruction:
+                                yield self._evt("grounding_evidence", {"tool": fn_name, "result": result})
+                            response_parts.append(
+                                types.Part.from_function_response(
+                                    name=fn_name,
+                                    response={"result": result},
+                                )
+                            )
+                        contents.append(types.Content(role="user", parts=response_parts))
+
+            except GeminiError as e:
+                if (
+                    not full_text_parts
+                    and not used_tools
+                    and requested_provider == ""
+                    and compat_targets
+                    and not isinstance(e, (GeminiBillingError, GeminiAuthError, GeminiBadRequestError))
+                ):
+                    log.warning(
+                        "Gemini failed (%s); falling back to configured OpenAI-compatible provider(s).",
+                        e.code,
+                    )
+                    need_compat = True
+                else:
+                    log.warning("Gemini chat failed (%s): %s", e.code, redact_secrets(str(e)))
+                    yield self._evt(
+                        "error",
+                        {"message": e.user_message, "code": e.code, "status_code": e.status_code},
+                    )
+                    return
+            except Exception as e:
+                log.exception("Unexpected chat orchestrator error: %s", redact_secrets(str(e)))
+                yield self._evt(
+                    "error",
+                    {
+                        "message": "Unable to complete response right now. Please try again.",
+                        "code": "internal_error",
+                        "status_code": 500,
+                    },
+                )
+                return
+
+        if need_compat:
+            oa_messages = build_openai_messages(
+                system_instruction=system_instruction,
+                prior_messages=prior,
+                user_message=req.message,
+                opt_image=opt_image,
+            )
+            oa_tools = None if has_image else self._get_openai_tools()
+            try:
+                for round_idx in range(MAX_TOOL_ROUNDS + 1):
+                    allow_tools = (round_idx < MAX_TOOL_ROUNDS) and bool(oa_tools)
+                    round_tool_calls_oa: List[Dict[str, Any]] = []
+                    round_text_oa: List[str] = []
+                    round_usage_oa: Dict[str, int] = {}
+
+                    async for evt in stream_openai_compat_with_fallback(
+                        messages=oa_messages,
+                        feature="vision_diagnosis" if has_image else "chat",
+                        for_vision=has_image,
+                        temperature=0.15 if has_image else 0.3,
+                        max_tokens=settings.GEMINI_VISION_MAX_OUTPUT_TOKENS if has_image else settings.GEMINI_MAX_OUTPUT_TOKENS,
+                        tools=oa_tools if allow_tools else None,
+                        targets=compat_targets,
+                    ):
+                        if evt["type"] == "text":
+                            active_provider = evt["provider"]
+                            active_model = evt["model"]
+                            round_text_oa.append(evt["text"])
+                            full_text_parts.append(evt["text"])
+                            yield self._evt("token", {"text": evt["text"]})
+                        elif evt["type"] == "done":
+                            active_provider = evt["provider"]
+                            active_model = evt["model"]
+                            finish_reason = evt.get("finish_reason") or finish_reason
+                            round_tool_calls_oa = evt.get("tool_calls") or []
+                            round_usage_oa = evt.get("usage") or {}
 
                     for k in agg_usage:
-                        agg_usage[k] += int(round_usage.get(k, 0) or 0)
+                        agg_usage[k] += int(round_usage_oa.get(k, 0) or 0)
 
-                    if not round_tool_calls:
+                    if not round_tool_calls_oa:
                         break
 
-                    # Preserve exact model parts (function_call + thought_signature) in conversation
-                    if round_text_parts:
-                        round_model_parts.insert(0, types.Part.from_text(text="".join(round_text_parts)))
-                    contents.append(types.Content(role="model", parts=round_model_parts))
-
-                    for fc in round_tool_calls:
-                        fn_name = getattr(fc, "name", "")
+                    oa_messages.append(
+                        {
+                            "role": "assistant",
+                            "content": "".join(round_text_oa) or None,
+                            "tool_calls": round_tool_calls_oa,
+                        }
+                    )
+                    for tc in round_tool_calls_oa:
+                        fn_name = (tc.get("function") or {}).get("name", "")
                         if fn_name:
                             used_tools.append(fn_name)
                             yield self._evt("tool_start", {"name": fn_name})
 
-                    results = await _execute_gemini_tools(round_tool_calls, self.allowed_tools)
-                    response_parts: List[types.Part] = []
-                    for fc, result in zip(round_tool_calls, results):
-                        fn_name = getattr(fc, "name", "")
+                    results = await _execute_openai_tools(round_tool_calls_oa, self.allowed_tools)
+                    for tc, result in zip(round_tool_calls_oa, results):
+                        fn_name = (tc.get("function") or {}).get("name", "")
                         yield self._evt("tool_end", {"name": fn_name, "ok": "error" not in result})
                         if self.channel_instruction:
                             yield self._evt("grounding_evidence", {"tool": fn_name, "result": result})
-                        response_parts.append(
-                            types.Part.from_function_response(
-                                name=fn_name,
-                                response={"result": result},
-                            )
+                        oa_messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc.get("id") or f"call_{fn_name}",
+                                "content": json.dumps(result, ensure_ascii=False),
+                            }
                         )
-                    contents.append(types.Content(role="user", parts=response_parts))
-
-        except GeminiError as e:
-            log.warning("Gemini chat failed (%s): %s", e.code, redact_secrets(str(e)))
-            yield self._evt(
-                "error",
-                {"message": e.user_message, "code": e.code, "status_code": e.status_code},
-            )
-            return
-        except Exception as e:
-            log.exception("Unexpected chat orchestrator error: %s", redact_secrets(str(e)))
-            yield self._evt(
-                "error",
-                {
-                    "message": "Unable to complete response right now. Please try again.",
-                    "code": "internal_error",
-                    "status_code": 500,
-                },
-            )
-            return
+            except OpenAICompatError as e:
+                log.warning("OpenAI-compatible chat failed (%s): %s", e.code, redact_secrets(str(e)))
+                yield self._evt(
+                    "error",
+                    {"message": e.user_message, "code": e.code, "status_code": e.status_code},
+                )
+                return
+            except Exception as e:
+                log.exception("Unexpected OpenAI-compatible chat error: %s", redact_secrets(str(e)))
+                yield self._evt(
+                    "error",
+                    {
+                        "message": "Unable to complete response right now. Please try again.",
+                        "code": "internal_error",
+                        "status_code": 500,
+                    },
+                )
+                return
 
         full_text = "".join(full_text_parts).strip()
 
         if cache_key and full_text and not used_tools:
             await response_cache.set(
                 cache_key,
-                {"content": full_text, "model": active_model},
+                {"content": full_text, "model": active_model, "provider": active_provider},
             )
 
         assistant_msg = Message(
@@ -420,6 +596,7 @@ class ChatOrchestrator:
                 "used_tools": used_tools,
                 "finish_reason": finish_reason,
                 "cached": False,
+                "provider": active_provider,
                 "model": active_model,
                 "usage": agg_usage,
             },
@@ -441,6 +618,7 @@ class ChatOrchestrator:
         used_tools: List[str] = []
         finish_reason: Optional[str] = None
         cached = False
+        provider_used = "google-genai"
         model_used = self._effective_model
         usage_counts: Optional[Dict[str, int]] = None
         grounding_evidence = []
@@ -461,6 +639,7 @@ class ChatOrchestrator:
                 message_id = data.get("message_id", "")
                 finish_reason = data.get("finish_reason")
                 cached = bool(data.get("cached", False))
+                provider_used = data.get("provider") or provider_used
                 model_used = data.get("model") or model_used
                 usage_counts = data.get("usage")
             elif et == "error":
@@ -492,7 +671,7 @@ class ChatOrchestrator:
             content=content,
             language=language,  # type: ignore[arg-type]
             used_tools=used_tools,
-            provider=f"google-genai:{model_used}",
+            provider=f"{provider_used}:{model_used}",
             model=model_used,
             usage=usage_counts,
             cached=cached,
@@ -579,6 +758,34 @@ async def _execute_gemini_tools(function_calls: List[Any], allowed_tools=None) -
     return results
 
 
+async def _execute_openai_tools(tool_calls: List[Dict[str, Any]], allowed_tools=None) -> List[Dict[str, Any]]:
+    """Run OpenAI-format tool calls and return tool result dicts."""
+
+    async def _one(tc: Dict[str, Any]) -> Dict[str, Any]:
+        fn = tc.get("function") or {}
+        name = str(fn.get("name") or "")
+        if allowed_tools is not None and name not in allowed_tools:
+            return {"error": "This tool is not available in this conversation."}
+        raw_args = fn.get("arguments")
+        if isinstance(raw_args, dict):
+            args = raw_args
+        elif isinstance(raw_args, str) and raw_args.strip():
+            try:
+                args = json.loads(raw_args)
+            except json.JSONDecodeError:
+                args = {}
+        else:
+            args = {}
+        return await run_tool(name, args)
+
+    if TOOL_PARALLEL and len(tool_calls) > 1:
+        return await asyncio.gather(*(_one(tc) for tc in tool_calls))
+    results = []
+    for tc in tool_calls:
+        results.append(await _one(tc))
+    return results
+
+
 # ---------------------------------------------------------------------------
 # Singleton accessor & health
 # ---------------------------------------------------------------------------
@@ -594,11 +801,16 @@ def get_orchestrator() -> ChatOrchestrator:
 
 def health_info() -> Dict[str, Any]:
     orch = get_orchestrator()
+    compat_chain = get_configured_openai_compat_chain()
+    catalog = list_provider_catalog()
     return {
-        "llm_configured": is_gemini_configured(),
-        "provider": "google-genai",
+        "llm_configured": is_gemini_configured() or bool(compat_chain),
+        "gemini_configured": is_gemini_configured(),
+        "provider": "google-genai" if is_gemini_configured() else (compat_chain[0]["provider"] if compat_chain else "google-genai"),
         "model": orch._effective_model,
         "vision_model": orch._effective_vision_model,
+        "configured_free_providers": [t["provider"] for t in compat_chain],
+        "total_catalog_providers": catalog["total_providers"],
         "memory_backend": sessions.backend_name,
         "tools_enabled": enabled_tools(),
     }

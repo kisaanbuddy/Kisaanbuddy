@@ -26,6 +26,10 @@ export interface AssistantRequest {
   want_audio?: boolean
   /** Optional leaf/plant photo as a base64 data URL — triggers vision diagnosis. */
   image_base64?: string | null
+  /** Optional LLM provider key (e.g. "gemini", "kilo_code", "ovhcloud", "groq"). */
+  provider?: string | null
+  /** Optional model ID for the selected provider. */
+  model?: string | null
 }
 
 export interface AssistantReply {
@@ -84,6 +88,42 @@ export interface AssistantHealth {
   rate_limit: string
 }
 
+export interface FreeLLMModel {
+  id: string
+  name: string
+  context: string
+  max_output: string
+  modality: string
+  rate_limit: string
+  supports_vision: boolean
+  supports_chat: boolean
+}
+
+export interface FreeLLMProvider {
+  key: string
+  name: string
+  category: string
+  base_url: string
+  env_var: string
+  extra_env_vars: string[]
+  requires_api_key: boolean
+  keyless_available: boolean
+  configured: boolean
+  signup_url: string | null
+  description: string
+  models: FreeLLMModel[]
+}
+
+export interface FreeLLMCatalog {
+  source: string
+  last_updated: string
+  allow_keyless_free_llms: boolean
+  total_providers: number
+  total_models: number
+  configured_providers: number
+  providers: FreeLLMProvider[]
+}
+
 export interface CropDoctorRequest {
   image_base64: string
   crop_hint?: string
@@ -120,6 +160,7 @@ export type StreamEvent =
       used_tools: string[]
       finish_reason?: string | null
       cached?: boolean
+      provider?: string
       model?: string
       usage?: {
         prompt_tokens?: number
@@ -156,6 +197,12 @@ async function readDetail(res: Response, fallback: string): Promise<string> {
 export async function getAssistantHealth(signal?: AbortSignal): Promise<AssistantHealth> {
   const r = await fetch("/api/chat/health", { signal, cache: "no-store" })
   if (!r.ok) throw new AssistantAPIError(await readDetail(r, "Health check failed"), r.status)
+  return r.json()
+}
+
+export async function getLLMProviders(signal?: AbortSignal): Promise<FreeLLMCatalog> {
+  const r = await fetch("/api/chat/providers", { signal, cache: "no-store" })
+  if (!r.ok) throw new AssistantAPIError(await readDetail(r, "Provider catalog fetch failed"), r.status)
   return r.json()
 }
 

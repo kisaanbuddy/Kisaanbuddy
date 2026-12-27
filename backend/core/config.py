@@ -48,6 +48,35 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_BASE_URL: Optional[str] = None  # e.g. https://openrouter.ai/api/v1
     OPENAI_CHAT_MODEL: str = "gpt-4o-mini"
+    # --- Free LLM API Providers (cataloged from mnfst/awesome-free-llm-apis) ---
+    LLM_PROVIDER_ORDER: str = (
+        "gemini,groq,openrouter,nvidia_nim,cohere,z_ai,cloudflare,"
+        "kilo_code,ovhcloud,llm7,axforge,clod,gonka_broker,inpherio,"
+        "modelscope,runcrate,siliconflow,vaaya,aion_labs,openai"
+    )
+    ALLOW_KEYLESS_FREE_LLMS: bool = False
+    FREE_LLM_DEFAULT_MODELS: Optional[str] = None
+    OPENAI_COMPAT_TIMEOUT_SECONDS: float = 35.0
+    OPENAI_COMPAT_MAX_RETRIES: int = 1
+    AION_API_KEY: Optional[str] = None
+    COHERE_API_KEY: Optional[str] = None
+    ZAI_API_KEY: Optional[str] = None
+    AXFORGE_API_KEY: Optional[str] = None
+    CLOD_API_KEY: Optional[str] = None
+    CF_API_TOKEN: Optional[str] = None
+    CF_ACCOUNT_ID: Optional[str] = None
+    GONKA_API_KEY: Optional[str] = None
+    GROQ_API_KEY: Optional[str] = None
+    INPHERIO_API_KEY: Optional[str] = None
+    KILO_API_KEY: Optional[str] = None
+    LLM7_API_KEY: Optional[str] = None
+    MODELSCOPE_API_KEY: Optional[str] = None
+    NVIDIA_API_KEY: Optional[str] = None
+    OPENROUTER_API_KEY: Optional[str] = None
+    OVH_API_KEY: Optional[str] = None
+    RUNCRATE_API_KEY: Optional[str] = None
+    SILICONFLOW_API_KEY: Optional[str] = None
+    VAAYA_API_KEY: Optional[str] = None
     # IndicTrans2 dedicated inference engine
     INDICTRANS2_SERVICE_URL: str = "http://127.0.0.1:8001"
     GOOGLE_APPLICATION_CREDENTIALS: Optional[str] = None  # path to GCP service-account JSON

@@ -47,8 +47,10 @@ import {
 import {
   AssistantAPIError,
   deleteSession as deleteServerSession,
+  getLLMProviders,
   streamMessage,
   transcribeAudio,
+  type FreeLLMProvider,
   type Language,
 } from "@/lib/assistant-api";
 import { useAuth } from "@/lib/auth";
@@ -71,6 +73,7 @@ import { CropDiagnosisModal } from "@/components/chatbot/CropDiagnosisModal";
 
 const CHATBOT_LANG_KEY = "kisaanbuddy_chatbot_voice_lang";
 const CHATBOT_AUTOSPEAK_KEY = "kisaanbuddy_chatbot_autospeak";
+const CHATBOT_PROVIDER_KEY = "kisaanbuddy_chatbot_provider";
 
 function dataUrlToBlob(dataUrl: string): Blob | null {
   try {
@@ -103,6 +106,8 @@ export default function ChatbotClient() {
 
   // Voice & Streaming State
   const [selectedLanguage, setSelectedLanguage] = useState<VoiceLanguage>("auto");
+  const [selectedProvider, setSelectedProvider] = useState<string>("auto");
+  const [availableProviders, setAvailableProviders] = useState<FreeLLMProvider[]>([]);
   const [autoSpeak, setAutoSpeak] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isTranscribingAudio, setIsTranscribingAudio] = useState(false);
@@ -151,9 +156,27 @@ export default function ChatbotClient() {
       }
       const savedAutoSpeak = localStorage.getItem(CHATBOT_AUTOSPEAK_KEY);
       if (savedAutoSpeak === "true") setAutoSpeak(true);
+      const savedProvider = localStorage.getItem(CHATBOT_PROVIDER_KEY);
+      if (savedProvider) setSelectedProvider(savedProvider);
     } catch {
       // ignore storage errors
     }
+
+    // Load real-time configured LLM provider catalog
+    void getLLMProviders()
+      .then((cat) => {
+        if (Array.isArray(cat?.providers)) {
+          setAvailableProviders(cat.providers);
+          setSelectedProvider((prev) => {
+            if (prev === "auto") return prev;
+            const match = cat.providers.find((p) => p.key === prev && p.configured);
+            return match ? prev : "auto";
+          });
+        }
+      })
+      .catch(() => {
+        // ignore if offline
+      });
 
     let sessionToActivate: ConversationSession | null = null;
     const activeId = getActiveSessionId();
@@ -199,11 +222,20 @@ export default function ChatbotClient() {
     setShowScrollDown(distanceFromBottom > 240);
   };
 
-  // Language & AutoSpeak handlers
+  // Language, Provider & AutoSpeak handlers
   const handleChangeLanguage = (lang: VoiceLanguage) => {
     setSelectedLanguage(lang);
     try {
       localStorage.setItem(CHATBOT_LANG_KEY, lang);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleChangeProvider = (providerKey: string) => {
+    setSelectedProvider(providerKey);
+    try {
+      localStorage.setItem(CHATBOT_PROVIDER_KEY, providerKey);
     } catch {
       // ignore
     }
@@ -615,6 +647,7 @@ export default function ChatbotClient() {
           language: selectedLanguage as Language,
           location: locationHint,
           image_base64: payload.imageBase64 || null,
+          provider: selectedProvider === "auto" ? null : selectedProvider,
           stream: true,
         },
         abortController.signal
@@ -922,6 +955,39 @@ export default function ChatbotClient() {
                   : "KisaanBuddy AI Ready"}
               </span>
             </div>
+
+            {availableProviders.length > 0 && (
+              <select
+                aria-label="Select AI Provider"
+                value={selectedProvider}
+                onChange={(e) => handleChangeProvider(e.target.value)}
+                disabled={isStreaming}
+                className="ml-1 max-w-[140px] sm:max-w-[190px] px-2 py-1 rounded-xl border border-emerald-900/15 dark:border-stone-700 bg-white dark:bg-stone-900 text-[11px] font-medium text-[#1D2B22] dark:text-stone-200 focus:outline-none focus:ring-1 focus:ring-emerald-600 truncate"
+                title="Choose active AI model provider (or Auto fallback)"
+              >
+                <option value="auto">AI: Auto (Fallback)</option>
+                <optgroup label="Active Providers">
+                  {availableProviders
+                    .filter((p) => p.configured)
+                    .map((p) => (
+                      <option key={p.key} value={p.key}>
+                        {p.name} ({p.models.length})
+                      </option>
+                    ))}
+                </optgroup>
+                {availableProviders.some((p) => !p.configured) && (
+                  <optgroup label="Needs API Key in .env">
+                    {availableProviders
+                      .filter((p) => !p.configured)
+                      .map((p) => (
+                        <option key={p.key} value={p.key} disabled>
+                          {p.name} ({p.env_var})
+                        </option>
+                      ))}
+                  </optgroup>
+                )}
+              </select>
+            )}
           </div>
 
           {/* Right: Clear, Farm Context, Crop Doctor & Collapsible Agriculture Dept Toggle */}

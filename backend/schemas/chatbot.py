@@ -57,6 +57,16 @@ class AssistantRequest(BaseModel):
         None,
         description="Optional crop/leaf photo as a base64 data-URL. Triggers disease-diagnosis vision mode.",
     )
+    provider: Optional[str] = Field(
+        None,
+        max_length=64,
+        description="Optional LLM provider key (e.g. 'gemini', 'groq', 'openrouter', 'nvidia_nim').",
+    )
+    model: Optional[str] = Field(
+        None,
+        max_length=160,
+        description="Optional model ID for the selected provider.",
+    )
 
 
 class AssistantReply(BaseModel):

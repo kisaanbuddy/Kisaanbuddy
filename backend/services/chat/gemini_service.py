@@ -46,8 +46,33 @@ _SECRET_PATTERNS = (
     re.compile(r"AQ\.[A-Za-z0-9_\-]{20,}"),
     re.compile(r"AIza[A-Za-z0-9_\-]{20,}"),
     re.compile(r"sk-[A-Za-z0-9_\-]{16,}"),
+    re.compile(r"gsk_[A-Za-z0-9_\-]{16,}"),
+    re.compile(r"nvapi-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]{16,}", re.IGNORECASE),
     re.compile(r"([?&](?:key|api_key|token)=)[^&\s]+", re.IGNORECASE),
+)
+
+_PROVIDER_KEY_ATTRS = (
+    "GEMINI_API_KEY",
+    "OPENAI_API_KEY",
+    "AION_API_KEY",
+    "COHERE_API_KEY",
+    "ZAI_API_KEY",
+    "AXFORGE_API_KEY",
+    "CLOD_API_KEY",
+    "CF_API_TOKEN",
+    "GONKA_API_KEY",
+    "GROQ_API_KEY",
+    "INPHERIO_API_KEY",
+    "KILO_API_KEY",
+    "LLM7_API_KEY",
+    "MODELSCOPE_API_KEY",
+    "NVIDIA_API_KEY",
+    "OPENROUTER_API_KEY",
+    "OVH_API_KEY",
+    "RUNCRATE_API_KEY",
+    "SILICONFLOW_API_KEY",
+    "VAAYA_API_KEY",
 )
 
 
@@ -56,9 +81,10 @@ def redact_secrets(text: Optional[str]) -> str:
     if not text:
         return ""
     masked = str(text)
-    configured = (settings.GEMINI_API_KEY or "").strip()
-    if configured and len(configured) >= 8 and configured in masked:
-        masked = masked.replace(configured, "***REDACTED***")
+    for attr in _PROVIDER_KEY_ATTRS:
+        configured = (getattr(settings, attr, None) or "").strip()
+        if configured and len(configured) >= 8 and configured in masked:
+            masked = masked.replace(configured, "***REDACTED***")
     for pat in _SECRET_PATTERNS:
         if pat.groups >= 1:
             masked = pat.sub(r"\1***REDACTED***", masked)

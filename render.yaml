@@ -61,6 +61,48 @@ services:
         value: "gemini-2.5-flash"
       - key: GEMINI_VISION_MODEL
         value: "gemini-2.5-pro"
+      - key: ALLOW_KEYLESS_FREE_LLMS
+        value: "true"
+      - key: LLM_PROVIDER_ORDER
+        value: "gemini,groq,openrouter,nvidia_nim,cohere,z_ai,cloudflare,kilo_code,ovhcloud,llm7,axforge,clod,gonka_broker,inpherio,modelscope,runcrate,siliconflow,vaaya,aion_labs,openai"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: COHERE_API_KEY
+        sync: false
+      - key: ZAI_API_KEY
+        sync: false
+      - key: CF_API_TOKEN
+        sync: false
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: OVH_API_KEY
+        sync: false
+      - key: KILO_API_KEY
+        sync: false
+      - key: LLM7_API_KEY
+        sync: false
+      - key: AXFORGE_API_KEY
+        sync: false
+      - key: CLOD_API_KEY
+        sync: false
+      - key: GONKA_API_KEY
+        sync: false
+      - key: INPHERIO_API_KEY
+        sync: false
+      - key: MODELSCOPE_API_KEY
+        sync: false
+      - key: RUNCRATE_API_KEY
+        sync: false
+      - key: SILICONFLOW_API_KEY
+        sync: false
+      - key: VAAYA_API_KEY
+        sync: false
+      - key: AION_API_KEY
+        sync: false
       - key: OTP_PROVIDER
         value: "2factor"
       - key: TWOFACTOR_API_KEY
