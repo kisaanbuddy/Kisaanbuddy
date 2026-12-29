@@ -723,44 +723,12 @@ export default function ChatbotClient() {
       }
 
       const apiErr = err instanceof AssistantAPIError ? err : null;
-      const isStructuredBackendError =
-        apiErr &&
-        (apiErr.status === 400 ||
-          apiErr.status === 402 ||
-          apiErr.status === 413 ||
-          apiErr.status === 422 ||
-          apiErr.status === 429 ||
-          Boolean(apiErr.code));
-
-      if (isStructuredBackendError && apiErr) {
-        const errorText =
-          `### Notice\n${apiErr.message}\n\n` +
-          `### When to Contact an Agricultural Expert\n` +
-          `- For urgent farming assistance, call the toll-free **Kisan Call Centre: 1800-180-1551** or open **Agri Dept & Helplines** in the top bar.`;
-        finalizeAssistantMessage(
-          botMessageId,
-          errorText,
-          selectedLanguage,
-          toolsUsed,
-          serverSessionId,
-          buildDiagnosisData(diagnosisOutcome),
-          false,
-          true
-        );
-      } else {
-        // Honest Reality-First Offline / Server Unreachable Fallback
-        const offlineReply = getOfflineAgronomicReference(queryText, selectedLanguage, farmProfile);
-        finalizeAssistantMessage(
-          botMessageId,
-          offlineReply,
-          selectedLanguage,
-          toolsUsed,
-          serverSessionId,
-          buildDiagnosisData(diagnosisOutcome),
-          true,
-          false
-        );
-      }
+      const interrupted = Boolean(accumulatedText.trim());
+      const message = chatFailureMessage(resolvedLang, apiErr, interrupted);
+      finalizeAssistantMessage(
+        botMessageId, message, resolvedLang, toolsUsed, serverSessionId,
+        undefined, !apiErr, true
+      );
     } finally {
       setIsStreaming(false);
       setActiveTool(null);
@@ -781,7 +749,7 @@ export default function ChatbotClient() {
     const finalContent =
       content.trim() ||
       "Unable to generate an answer right now. Please try again or contact Kisan Call Centre at 1800-180-1551.";
-    const followUps = generateFollowUpSuggestions(finalContent, msgLang);
+    const followUps = isError || isOfflineFallback || /[?？]$/.test(finalContent) ? [] : generateFollowUpSuggestions(finalContent, msgLang);
 
     setActiveSession((prev) => {
       if (!prev) return null;
@@ -1348,68 +1316,18 @@ function generateFollowUpSuggestions(text: string, lang: VoiceLanguage): string[
         ];
   }
 
-  if (isKannada) {
-    return [
-      "ಇಂದಿನ ಹವಾಮಾನದಲ್ಲಿ ಸಿಂಪಡಣೆ ಮಾಡುವುದು ಸುರಕ್ಷಿತವೇ?",
-      "ಇತ್ತೀಚಿನ AGMARKNET ಮಂಡಿ ದರಗಳನ್ನು ತೋರಿಸಿ",
-      "ಸಮೀಪದ ಕೃಷಿ ಅಧಿಕಾರಿಗಳ ಸಂಪರ್ಕ ತೋರಿಸಿ",
-    ];
-  }
-  if (isHinglish) {
-    return [
-      "Aaj ke mausam me spray karna safe hai?",
-      "Taaza AGMARKNET mandi bhav batayein",
-      "Nazdeeki Krishi officer ka contact dikhayein",
-    ];
-  }
-  return isHindi
-    ? [
-        "आज के मौसम में छिड़काव करना सुरक्षित है?",
-        "ताज़ा मंडी भाव की जानकारी दें",
-        "नजदीकी कृषि अधिकारी का संपर्क दिखाएं",
-      ]
-    : [
-        "Is today's weather suitable for spraying?",
-        "Check latest AGMARKNET mandi rates",
-        "Show nearby Agriculture Dept contacts",
-      ];
+  return [];
 }
 
-function getOfflineAgronomicReference(
-  query: string,
-  lang: VoiceLanguage,
-  profile: FarmerProfileData
-): string {
-  const isHindi = lang === "hi" || lang === "auto";
-  const locationLabel = [profile.district, profile.state].filter(Boolean).join(", ") || "your district";
-
-  if (isHindi) {
-    return (
-      `### समस्या की पहचान\n` +
-      `अभी लाइव AI सर्वर से संपर्क नहीं हो पा रहा है, इसलिए आपका प्रश्न ("${query}") ऑफ़लाइन संदर्भ मोड में देखा गया है।\n\n` +
-      `### अनुशंसित समाधान\n` +
-      `- लाइव मौसम, मंडी भाव, फसल रोग मॉडल और सरकारी योजनाओं की ताज़ा जानकारी के लिए कृपया इंटरनेट कनेक्शन जांचकर **Regenerate** दबाएं।\n` +
-      `- बिना पक्की पहचान के किसी भी रासायनिक कीटनाशक या खाद की मात्रा का उपयोग न करें।\n\n` +
-      `### सावधानियां\n` +
-      `- ⚠️ तेज़ हवा (>12 km/h) या बारिश के आसार में किसी भी दवा का छिड़काव न करें।\n` +
-      `- किसी भी उत्पाद के पैकेट पर लिखे लेबल और सुरक्षा निर्देश (मास्क, दस्ताने) का पालन करें।\n\n` +
-      `### कृषि विशेषज्ञ से कब संपर्क करें\n` +
-      `- 📞 **किसान कॉल सेंटर (निःशुल्क हेल्पलाइन): 1800-180-1551** (सुबह 6:00 से रात 10:00 बजे तक, 22 भाषाओं में)।\n` +
-      `- या ऊपर **"Agri Dept & Helplines"** बटन दबाकर ${locationLabel} के सत्यापित कृषि विज्ञान केंद्र (KVK) से सीधे बात करें।`
-    );
-  }
-
-  return (
-    `### Problem Identified\n` +
-    `The live AI advisor server could not be reached right now, so live weather, mandi rates, and vision diagnostics are temporarily unavailable for your query ("${query}").\n\n` +
-    `### Recommended Solution\n` +
-    `- Please verify your network connection and click **Regenerate** to fetch live ICAR/AGMARKNET-grounded guidance.\n` +
-    `- Do not apply unverified chemical pesticide dosages without confirming the exact crop, growth stage, and product label.\n\n` +
-    `### Precautions\n` +
-    `- ⚠️ Avoid foliar spraying during high winds (>12 km/h) or before expected rainfall.\n` +
-    `- Always wear protective gloves, mask, and full sleeves when handling crop protection inputs.\n\n` +
-    `### When to Contact an Agricultural Expert\n` +
-    `- 📞 Call the official toll-free **Kisan Call Centre: 1800-180-1551** (6:00 AM – 10:00 PM, 22 Indian languages).\n` +
-    `- Open **Agri Dept & Helplines** in the top bar for verified KVK and District Agriculture Officer contacts in ${locationLabel}.`
-  );
+function chatFailureMessage(lang: VoiceLanguage, err: AssistantAPIError | null, interrupted: boolean): string {
+  const hi = lang === "hi" || lang === "auto";
+  if (err && [400, 413, 422].includes(err.status)) return err.message;
+  if (interrupted) return hi
+    ? "जवाब बीच में रुक गया। पूरी सलाह के लिए दोबारा कोशिश करें।"
+    : "The answer was interrupted. Please retry for a complete response.";
+  if (err?.status === 429 || err?.status === 503) return hi
+    ? "अभी AI सेवा व्यस्त है। थोड़ी देर बाद दोबारा कोशिश करें।"
+    : "The AI service is busy. Please try again shortly.";
+  return hi ? "अभी जवाब नहीं मिल पाया। कृपया दोबारा कोशिश करें।"
+    : "Could not get a response. Please try again.";
 }

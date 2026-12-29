@@ -203,7 +203,7 @@ export function ChatMessageBubble({
                 {typeof message.diagnosisData.confidence === "number" &&
                   message.diagnosisData.confidence > 0 && (
                     <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                      Calibrated Confidence: {Math.round(message.diagnosisData.confidence * 100)}%
+                      Model score: {Math.round(message.diagnosisData.confidence * 100)}%
                     </span>
                   )}
               </div>
@@ -214,7 +214,7 @@ export function ChatMessageBubble({
                 </h4>
                 <p className="text-xs text-[#4B5D50] dark:text-stone-400">
                   <strong>Crop:</strong> {message.diagnosisData.crop || "Unspecified"} •{" "}
-                  <strong>Source:</strong> {message.diagnosisData.sourceInstitution || "ICAR"}
+                  <strong>Source:</strong> {message.diagnosisData.sourceInstitution || "Not provided"}
                 </p>
               </div>
 

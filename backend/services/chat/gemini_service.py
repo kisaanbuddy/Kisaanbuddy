@@ -750,7 +750,7 @@ async def stream_with_retry(
     tools: Optional[List[Any]] = None,
     timeout_seconds: Optional[float] = None,
 ) -> AsyncIterator[Tuple[Any, str]]:
-    """Yield `(chunk, model_name)` from Gemini async streaming with initial-connection retry."""
+    """Keep advisor rounds atomic so a failed draft cannot mix with a retry."""
     client = get_gemini_client()
     attempt_models = models or get_model_chain(for_vision=False)
     timeout = float(timeout_seconds or settings.GEMINI_TIMEOUT_SECONDS)
@@ -768,6 +768,8 @@ async def stream_with_retry(
         for attempt in range(max_retries + 1):
             t0 = time.perf_counter()
             yielded_any = False
+            pending = []
+            atomic = feature in ("chat", "vision_diagnosis")
             last_usage: Dict[str, int] = {"prompt_tokens": 0, "output_tokens": 0, "thoughts_tokens": 0, "total_tokens": 0}
             try:
                 stream = await asyncio.wait_for(
@@ -778,12 +780,23 @@ async def stream_with_retry(
                     ),
                     timeout=timeout,
                 )
-                async for chunk in stream:
+                iterator = stream.__aiter__()
+                while True:
+                    try:
+                        chunk = await asyncio.wait_for(iterator.__anext__(), timeout=timeout)
+                    except StopAsyncIteration:
+                        break
                     yielded_any = True
                     counts = extract_usage_counts(chunk)
                     if counts["total_tokens"] or counts["prompt_tokens"] or counts["output_tokens"]:
                         last_usage = counts
-                    yield chunk, model_name
+                    if atomic:
+                        pending.append(chunk)
+                    else:
+                        yield chunk, model_name
+
+                if atomic and not pending:
+                    raise TimeoutError("Empty model stream")
 
                 latency_ms = int((time.perf_counter() - t0) * 1000)
                 usage_tracker.record(
@@ -793,6 +806,8 @@ async def stream_with_retry(
                     status="ok",
                     **last_usage,
                 )
+                for chunk in pending:
+                    yield chunk, model_name
                 return
             except Exception as exc:
                 latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -805,6 +820,21 @@ async def stream_with_retry(
                     status="error",
                     error_code=gerr.code,
                 )
+                if yielded_any and atomic and gerr.retryable:
+                    # No draft or tool call reached the orchestrator. Recover only
+                    # this generation, keeping previously executed tool results.
+                    try:
+                        response, recovered_model = await asyncio.wait_for(
+                            generate_with_retry(
+                                contents=contents, feature=feature, models=[model_name],
+                                system_instruction=system_instruction, temperature=temperature,
+                                max_output_tokens=max_output_tokens, tools=tools, timeout_seconds=timeout,
+                            ), timeout=timeout,
+                        )
+                    except asyncio.TimeoutError as timeout_error:
+                        raise GeminiTimeoutError("Recovery timed out") from timeout_error
+                    yield response, recovered_model
+                    return
                 if yielded_any:
                     raise gerr
                 if isinstance(gerr, GeminiModelNotFoundError):
