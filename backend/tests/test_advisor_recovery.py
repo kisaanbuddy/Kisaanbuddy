@@ -32,3 +32,11 @@ def test_symptoms_do_not_match_unrelated_substrings():
     assert _looks_like_disease_query("गेहूं के पत्ते पीले हैं")
     assert _looks_like_disease_query("gehu ke patte peele hain")
     assert not _looks_like_disease_query("tractor selection and crop rotation")
+
+
+def test_crop_and_age_cannot_establish_a_fertilizer_dose():
+    from services.chat.tools import _tool_get_fertilizer_recommendation
+    for crop in ("wheat", "unknown"):
+        result = asyncio.run(_tool_get_fertilizer_recommendation(crop, "35 days"))
+        assert result["error"] == "verified_fertilizer_rate_unavailable"
+        assert "recommendation" not in result

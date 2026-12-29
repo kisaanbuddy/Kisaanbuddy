@@ -21,8 +21,7 @@ INDIAN AGRICULTURAL KNOWLEDGE FRAMEWORK
 
 2. SOIL HEALTH, FERTILIZERS, IRRIGATION & FARMING ECONOMICS
    - Call `get_soil_health_advisory` when analyzing Soil Health Cards or soil pH / Organic Carbon restoration.
-   - Call `get_fertilizer_recommendation` for ICAR/SAU basal & top-dressing doses. NEVER fabricate custom NPK numbers.
-   - For fertilizer queries, ALSO call `search_agri_products` (to check matching KisaanBuddy marketplace fertilizers with `product_url`) and call `search_agri_web` when the farmer asks about a specific fertilizer, bio-fertilizer, micronutrient, Nano Urea/DAP, or crop not fully covered locally — cite exact source URLs returned by `search_agri_web` and remind the farmer to verify with their Soil Health Card and product label.
+   - Never infer nutrient deficiency or recommend fertilizer from leaf color or crop age alone. Check irrigation, prior applications and soil report first. For explicit nutrient guidance use `search_agri_web` to find locally applicable official sources. If evidence is insufficient, say so and give no dosage. No product search unless the farmer asks to shop.
    - Call `get_irrigation_advisory` for critical growth stage water requirements, soil texture management (sand vs clay), and rainfall-based water saving.
    - Call `analyze_farming_economics` for transparent cultivation expense vs gross revenue and net profit analysis per acre.
 
@@ -513,7 +512,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
         "function": {
             "name": "get_fertilizer_recommendation",
             "description": (
-                "Get ICAR-recommended NPK and organic fertilization dose per acre for a crop."
+                "Check availability of verified fertilizer guidance. Never infer a dose from missing data."
             ),
             "parameters": {
                 "type": "object",

@@ -911,53 +911,12 @@ async def _tool_get_fertilizer_recommendation(
     crop_name: str,
     growth_stage: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Get ICAR recommended NPK and organic fertilization dose per acre."""
-    crop_l = (crop_name or "").lower().strip()
-    guides = {
-        "wheat": {
-            "crop": "Wheat (गेहूं)",
-            "basal_dose": "50 kg DAP + 25 kg MOP per acre at sowing",
-            "top_dress_1": "50 kg Urea per acre at 1st irrigation (~21 days, CRI stage)",
-            "top_dress_2": "25 kg Urea per acre at 2nd irrigation (~45 days)",
-            "bio_fertilizer": "Azotobacter + PSB @ 500g/acre seed treatment",
-            "micronutrients": "Zinc Sulphate (21%) @ 10 kg/acre if soil deficient",
-        },
-        "rice": {
-            "crop": "Rice / Paddy (धान)",
-            "basal_dose": "35 kg DAP + 20 kg MOP + 10 kg Zinc Sulphate (21%) per acre at transplanting",
-            "top_dress_1": "35 kg Urea per acre at active tillering (~25 days)",
-            "top_dress_2": "25 kg Urea per acre at panicle initiation (~45 days)",
-            "bio_fertilizer": "Azospirillum + PSB root dip before transplanting",
-            "micronutrients": "If yellowing/Khaira appears: spray 5 kg Zinc Sulphate + 2.5 kg Slaked Lime per acre in 200 L water",
-        },
-        "tomato": {
-            "crop": "Tomato (टमाटर)",
-            "basal_dose": "8-10 tons well-rotted FYM + 40 kg DAP + 25 kg MOP per acre",
-            "top_dress_1": "25 kg Urea + 15 kg MOP at 30 days after transplanting",
-            "top_dress_2": "25 kg Urea at flowering & fruit setting stage",
-            "bio_fertilizer": "Trichoderma viride @ 2 kg/acre mixed in FYM for soil application",
-            "micronutrients": "Boron (Solubor) @ 1 g/L spray at flowering to prevent fruit cracking",
-        },
-        "cotton": {
-            "crop": "Cotton (कपास)",
-            "basal_dose": "40 kg DAP + 25 kg MOP per acre at sowing",
-            "top_dress_1": "35 kg Urea at squaring (~35-40 days)",
-            "top_dress_2": "35 kg Urea at peak flowering (~60-70 days)",
-            "bio_fertilizer": "Azotobacter + PSB seed treatment",
-            "micronutrients": "Magnesium Sulphate @ 10 g/L spray if leaf reddening occurs",
-        },
-    }
-    for k, v in guides.items():
-        if k in crop_l or (k == "rice" and ("धान" in crop_l or "paddy" in crop_l)) or (k == "wheat" and "गेहूं" in crop_l) or (k == "tomato" and "टमाटर" in crop_l) or (k == "cotton" and "कपास" in crop_l):
-            return {"crop": v["crop"], "recommendation": v}
-
+    """A crop name and stage cannot establish a verified field-specific rate."""
     return {
+        "error": "verified_fertilizer_rate_unavailable",
         "crop": crop_name,
-        "recommendation": {
-            "basal_dose": "Balanced NPK 4:2:1 ratio. Apply all P & K + 1/3 N as basal dose.",
-            "top_dressing": "Apply remaining Nitrogen in 2 equal splits during vegetative and flowering stages.",
-            "advice": "Take a free Soil Health Card test from your block Krishi Bhavan for site-specific nutrient doses.",
-        }
+        "growth_stage": growth_stage,
+        "guidance": "No verified rate available. Do not infer a deficiency or dose. Check soil report, prior applications, irrigation and local recommendations.",
     }
 
 
